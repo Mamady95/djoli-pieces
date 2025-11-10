@@ -1,65 +1,98 @@
-import Image from "next/image";
-
 export default function Home() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="flex min-h-screen flex-col items-center justify-between p-8 bg-gradient-to-br from-blue-50 to-green-50">
+      {/* Header */}
+      <header className="w-full max-w-6xl py-6">
+        <div className="flex justify-between items-center">
+          <div className="flex items-center space-x-2">
+            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+              <span className="text-white font-bold text-xl">GP</span>
+            </div>
+            <h1 className="text-2xl font-bold text-gray-900">Guinée Pièces</h1>
+          </div>
+          <nav className="flex space-x-6">
+            <button className="text-gray-600 hover:text-blue-600">Accueil</button>
+            <button className="text-gray-600 hover:text-blue-600">Catégories</button>
+            <button className="text-gray-600 hover:text-blue-600">Vendeurs</button>
+            <button className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+              Connexion
+            </button>
+          </nav>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+      </header>
+
+      {/* Hero Section */}
+      <section className="w-full max-w-6xl text-center py-16">
+        <h1 className="text-5xl font-bold text-gray-900 mb-6">
+          🚀 Bienvenue sur 
+          <span className="text-blue-600"> Guinée Pièces</span>
+        </h1>
+        <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+          La première marketplace de pièces détachées en Guinée. 
+          Prix fixes, qualité garantie, retrait sécurisé.
+        </p>
+        
+        {/* Search Bar */}
+        <div className="bg-white p-2 rounded-2xl shadow-lg max-w-2xl mx-auto mb-12">
+          <div className="flex">
+            <input 
+              type="text" 
+              placeholder="🔍 Rechercher une pièce, une référence..."
+              className="flex-1 px-4 py-3 outline-none rounded-l-2xl"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <button className="bg-blue-600 text-white px-8 py-3 rounded-2xl hover:bg-blue-700">
+              Rechercher
+            </button>
+          </div>
         </div>
-      </main>
-    </div>
-  );
+
+        {/* Features Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+          <div className="bg-white p-6 rounded-2xl shadow-md">
+            <div className="text-3xl mb-4">🏷️</div>
+            <h3 className="text-xl font-semibold mb-2">Prix Fixes</h3>
+            <p className="text-gray-600">Pas de négociation, pas de mauvaise surprise</p>
+          </div>
+          
+          <div className="bg-white p-6 rounded-2xl shadow-md">
+            <div className="text-3xl mb-4">📱</div>
+            <h3 className="text-xl font-semibold mb-2">QR Code Sécurisé</h3>
+            <p className="text-gray-600">Retrait en magasin avec code unique</p>
+          </div>
+          
+          <div className="bg-white p-6 rounded-2xl shadow-md">
+            <div className="text-3xl mb-4">💳</div>
+            <h3 className="text-xl font-semibold mb-2">Mobile Money</h3>
+            <p className="text-gray-600">Paiement Orange Money & MTN</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Vehicle Type Selector */}
+      <section className="w-full max-w-6xl py-12">
+        <h2 className="text-3xl font-bold text-center mb-8">🚗 Choisissez votre type de véhicule</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-2xl mx-auto">
+          {[
+            { icon: '🚗', label: 'Voiture', active: true },
+            { icon: '🏍️', label: 'Moto', soon: true },
+            { icon: '🚛', label: 'Camion', soon: true },
+            { icon: '🚜', label: 'Engins', soon: true }
+          ].map((vehicle, index) => (
+            <div 
+              key={index}
+              className={`p-4 rounded-2xl text-center cursor-pointer transition-all ${
+                vehicle.active 
+                  ? 'bg-blue-600 text-white shadow-lg transform -translate-y-1' 
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              <div className="text-2xl mb-2">{vehicle.icon}</div>
+              <div className="font-semibold">{vehicle.label}</div>
+              {vehicle.soon && <div className="text-xs mt-1 opacity-70">Bientôt</div>}
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+  )
 }
