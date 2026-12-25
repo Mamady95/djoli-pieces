@@ -1,4 +1,14 @@
-// prisma/schema.prisma
+// Djoli Pièces — portail international de vente de pièces détachées.
+// Djoli n'a pas de stock : chaque pièce est une OFFRE portée par un FOURNISSEUR,
+// qui confirme, expédie et livre lui-même. Voir docs/cahier-des-charges.md.
+//
+// Règles transverses :
+//  - tous les montants sont des entiers en unité mineure de leur devise
+//    (GNF et XOF n'ont pas de décimales : 239000 = 239 000 GNF),
+//  - un prix de vente n'est JAMAIS stocké : il se calcule (src/lib/pricing.ts),
+//    sauf une fois figé dans un panier ou une commande,
+//  - les taux sont en points de base (bps) : 2500 = 25 %.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -8,27 +18,695 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ---------------------------------------------------------------------------
+// Comptes
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  BUYER
+  VENDOR
+  ADMIN
+}
+
 model User {
   id        String   @id @default(cuid())
-  email     String   @unique
-  phone     String?
+  email     String?  @unique
+  phone     String?  @unique
   password  String?
-  role      String   @default("BUYER")
+  role      UserRole @default(BUYER)
+  fullName  String?
+  country   String? // ISO 3166-1 alpha-2, destination par défaut
+  locale    String   @default("fr")
+  currency  String? // devise d'affichage préférée
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  addresses        Address[]
+  suppliers        Supplier[] // fournisseurs dont cet utilisateur est le vendeur
+  carts            Cart[]
+  orders           Order[]
+  garageVehicles   GarageVehicle[]
+  auditLogs        AuditLog[]
 
   @@map("users")
 }
 
+model Address {
+  id           String  @id @default(cuid())
+  userId       String
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName     String
+  phone        String
+  country      String // ISO alpha-2
+  city         String
+  line1        String
+  line2        String?
+  postalCode   String?
+  instructions String? // repère, indications de livraison
+  isDefault    Boolean @default(false)
+
+  orders Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+// ---------------------------------------------------------------------------
+// Fournisseurs et connecteurs
+// ---------------------------------------------------------------------------
+
+enum SupplierType {
+  CJ // CJdropshipping
+  TURN14 // Turn 14 Distribution (USA)
+  INTERCARS // Inter Cars (Europe)
+  SHOPIFY // boutique Shopify partenaire
+  ALIEXPRESS
+  MANUAL // vendeur inscrit, sans API : back-office vendeur
+}
+
+enum SupplierStatus {
+  DRAFT // en cours de configuration
+  PENDING // candidature revendeur en attente
+  ACTIVE
+  SUSPENDED
+}
+
+model Supplier {
+  id              String         @id @default(cuid())
+  name            String
+  slug            String         @unique
+  type            SupplierType
+  status          SupplierStatus @default(DRAFT)
+  ownerId         String? // vendeur propriétaire, pour les fournisseurs MANUAL
+  owner           User?          @relation(fields: [ownerId], references: [id])
+  currency        String // devise des prix d'achat du fournisseur
+  defaultMarginBps Int           @default(3500)
+  processingDays  Int            @default(2) // délai de préparation annoncé
+  // Certains fournisseurs plafonnent la quantité renvoyée par leur API
+  // (Inter Cars : 10). Au-delà, on affiche « 10+ » et jamais un chiffre faux.
+  stockDisplayCap Int?
+  // Quota de synchronisation : nombre d'heures minimum entre deux synchros
+  // complètes du catalogue (Turn 14 : 24 h).
+  catalogSyncMinHours Int        @default(24)
+  stockSyncMinMinutes Int        @default(30)
+  contactEmail    String?
+  contactPhone    String?
+  contactWhatsapp String?
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  credentials    SupplierCredential[]
+  zones          SupplierZone[]
+  offers         Offer[]
+  supplierOrders SupplierOrder[]
+  syncJobs       SyncJob[]
+  marginRules    MarginRule[]
+  payouts        Payout[]
+
+  @@index([type, status])
+  @@map("suppliers")
+}
+
+/// Identifiants d'API, chiffrés au repos. Jamais de secret en clair ici.
+model SupplierCredential {
+  id             String   @id @default(cuid())
+  supplierId     String
+  supplier       Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  key            String // ex. "client_id", "access_token"
+  valueEncrypted String
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([supplierId, key])
+  @@map("supplier_credentials")
+}
+
+/// Où un fournisseur livre, à quel prix et en combien de temps.
+/// Le catalogue est filtré là-dessus : un distributeur américain qui ne livre
+/// pas la Guinée ne doit pas apparaître pour un visiteur guinéen.
+model SupplierZone {
+  id             String   @id @default(cuid())
+  supplierId     String
+  supplier       Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  country        String // ISO alpha-2
+  shippingMinor  Int // frais de port indicatifs, dans la devise du fournisseur
+  freeFromMinor  Int? // franchise de port éventuelle
+  leadTimeMinDays Int
+  leadTimeMaxDays Int
+  active         Boolean  @default(true)
+
+  @@unique([supplierId, country])
+  @@index([country, active])
+  @@map("supplier_zones")
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue
+// ---------------------------------------------------------------------------
+
+model Category {
+  id       String     @id @default(cuid())
+  name     String
+  slug     String     @unique
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  position Int        @default(0)
+
+  products    Product[]
+  marginRules MarginRule[]
+  dutyRules   DutyRule[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+/// Équipementier (Bosch, Valeo, Denso) ou constructeur.
+model Brand {
+  id   String @id @default(cuid())
+  name String @unique
+  slug String @unique
+  logo String?
+
+  products Product[]
+
+  @@map("brands")
+}
+
+/// La pièce telle que l'acheteur la voit, indépendamment du fournisseur.
 model Product {
-  id          String   @id @default(cuid())
-  reference   String
+  id          String  @id @default(cuid())
+  reference   String // référence principale (OEM ou équipementier)
+  slug        String  @unique
   name        String
   description String?
-  price       Float
-  imageUrl    String?
+  brandId     String?
+  brand       Brand?  @relation(fields: [brandId], references: [id])
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+  tecdocId    String? // raccord vers les données de compatibilité TecDoc
+  weightGrams Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  images     ProductImage[]
+  references ProductReference[] // références équivalentes / croisées
+  offers     Offer[]
+  fitments   Fitment[]
+
+  @@unique([reference, brandId])
+  @@index([categoryId])
+  @@index([tecdocId])
   @@map("products")
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  position  Int     @default(0)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+/// Référence équivalente : la même pièce vendue sous un autre numéro.
+/// C'est ce qui permet de retrouver une pièce quand l'acheteur tape la
+/// référence du constructeur et pas celle de l'équipementier.
+model ProductReference {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reference String
+  kind      String  @default("OEM") // OEM | EQUIVALENT | EAN
+
+  @@unique([productId, reference])
+  @@index([reference])
+  @@map("product_references")
+}
+
+/// Ce qu'UN fournisseur propose pour UNE pièce : son SKU, son prix d'achat,
+/// son stock. Plusieurs offres par pièce, comparées à l'écran.
+model Offer {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplierId    String
+  supplier      Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  sku           String // référence chez le fournisseur
+  variantLabel  String? // ex. « Sky blue - S » pour les SKU à variantes
+  costMinor     Int // prix d'achat, dans la devise du fournisseur
+  currency      String
+  stock         Int      @default(0)
+  stockCapped   Boolean  @default(false) // vrai si le fournisseur plafonne la quantité
+  stockSyncedAt DateTime?
+  priceSyncedAt DateTime?
+  leadTimeDays  Int? // délai propre à l'offre, s'il diffère de la zone
+  shippingMinor Int? // port propre à l'offre, sinon celui de la zone
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  marginRules MarginRule[]
+
+  @@unique([supplierId, sku])
+  @@index([productId, active])
+  @@index([stockSyncedAt])
+  @@map("offers")
+}
+
+// ---------------------------------------------------------------------------
+// Véhicules et compatibilité
+// ---------------------------------------------------------------------------
+
+model VehicleMake {
+  id     String @id @default(cuid())
+  name   String @unique
+  slug   String @unique
+  models VehicleModel[]
+
+  @@map("vehicle_makes")
+}
+
+model VehicleModel {
+  id       String      @id @default(cuid())
+  makeId   String
+  make     VehicleMake @relation(fields: [makeId], references: [id], onDelete: Cascade)
+  name     String
+  slug     String
+  yearFrom Int?
+  yearTo   Int?
+
+  engines VehicleEngine[]
+
+  @@unique([makeId, slug])
+  @@map("vehicle_models")
+}
+
+model VehicleEngine {
+  id          String       @id @default(cuid())
+  modelId     String
+  model       VehicleModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  name        String // ex. « 1.4 HDi 70 »
+  fuel        String // essence | diesel | hybride | électrique
+  displacementCc Int?
+  powerHp     Int?
+  yearFrom    Int?
+  yearTo      Int?
+
+  fitments       Fitment[]
+  garageVehicles GarageVehicle[]
+
+  @@index([modelId])
+  @@map("vehicle_engines")
+}
+
+enum FitmentSource {
+  TECDOC
+  ACES
+  SUPPLIER // compatibilité déclarée par le fournisseur, souvent approximative
+  MANUAL
+}
+
+model Fitment {
+  id        String        @id @default(cuid())
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  engineId  String
+  engine    VehicleEngine @relation(fields: [engineId], references: [id], onDelete: Cascade)
+  source    FitmentSource
+  note      String?
+
+  @@unique([productId, engineId])
+  @@index([engineId])
+  @@map("fitments")
+}
+
+/// « Mon garage » : les véhicules enregistrés par un acheteur.
+model GarageVehicle {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  engineId  String
+  engine    VehicleEngine @relation(fields: [engineId], references: [id], onDelete: Cascade)
+  label     String? // ex. « La Corolla de papa »
+  plate     String?
+  vin       String?
+  createdAt DateTime      @default(now())
+
+  @@unique([userId, engineId])
+  @@map("garage_vehicles")
+}
+
+// ---------------------------------------------------------------------------
+// Prix : marges, douane, taux de change
+// ---------------------------------------------------------------------------
+
+enum MarginScope {
+  GLOBAL
+  CATEGORY
+  SUPPLIER
+  OFFER
+}
+
+/// Marge appliquée au prix de revient. La règle la plus spécifique gagne :
+/// OFFER > SUPPLIER > CATEGORY > GLOBAL.
+model MarginRule {
+  id         String      @id @default(cuid())
+  scope      MarginScope
+  categoryId String?
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  supplierId String?
+  supplier   Supplier?   @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  offerId    String?
+  offer      Offer?      @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  marginBps  Int
+  active     Boolean     @default(true)
+  updatedAt  DateTime    @updatedAt
+
+  @@index([scope, active])
+  @@map("margin_rules")
+}
+
+/// Droits de douane estimés, par destination et par catégorie.
+/// Décision du cahier des charges : la douane est INCLUSE dans le prix affiché.
+model DutyRule {
+  id         String    @id @default(cuid())
+  country    String // ISO alpha-2 de destination
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  rateBps    Int // appliqué au prix d'achat + port
+  fixedMinor Int       @default(0) // frais fixes de dédouanement
+  currency   String? // devise des frais fixes, sinon celle de la destination
+  note       String?
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([country, categoryId])
+  @@map("duty_rules")
+}
+
+/// Taux de change avec coussin de sécurité : les devises africaines bougent,
+/// et une commande encaissée aujourd'hui est payée au fournisseur plus tard.
+model FxRate {
+  id        String   @id @default(cuid())
+  base      String // devise source, ex. "USD"
+  quote     String // devise cible, ex. "GNF"
+  rate      Decimal  @db.Decimal(20, 8)
+  bufferBps Int      @default(300)
+  source    String? // API ou saisie manuelle
+  fetchedAt DateTime @default(now())
+
+  @@unique([base, quote])
+  @@map("fx_rates")
+}
+
+// ---------------------------------------------------------------------------
+// Panier et commandes
+// ---------------------------------------------------------------------------
+
+model Cart {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessionToken String   @unique
+  country      String // destination : détermine les fournisseurs disponibles
+  currency     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items CartItem[]
+
+  @@index([userId])
+  @@map("carts")
+}
+
+model CartItem {
+  id         String   @id @default(cuid())
+  cartId     String
+  cart       Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  offerId    String
+  offer      Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  quantity   Int
+  // Prix figé à l'ajout, puis revérifié au paiement : le prix fournisseur
+  // peut avoir bougé entre les deux.
+  unitMinor  Int
+  currency   String
+  pricedAt   DateTime @default(now())
+
+  @@unique([cartId, offerId])
+  @@map("cart_items")
+}
+
+enum OrderStatus {
+  AWAITING_PAYMENT
+  PAID
+  PROCESSING // transmise aux fournisseurs, en attente de leurs confirmations
+  PARTIALLY_SHIPPED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+  ABANDONED
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  number        String      @unique
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  addressId     String?
+  address       Address?    @relation(fields: [addressId], references: [id])
+  country       String // destination
+  currency      String
+  status        OrderStatus @default(AWAITING_PAYMENT)
+  itemsMinor    Int // total des lignes
+  shippingMinor Int
+  dutyMinor     Int // douane incluse dans le prix, isolée pour la transparence
+  totalMinor    Int
+  placedAt      DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  items          OrderItem[]
+  supplierOrders SupplierOrder[]
+  payments       Payment[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplierOrderId String?
+  supplierOrder   SupplierOrder? @relation(fields: [supplierOrderId], references: [id])
+  offerId         String?
+  offer           Offer?         @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  // Dénormalisé : une commande doit rester lisible même si l'offre disparaît.
+  productName     String
+  reference       String
+  sku             String
+  quantity        Int
+  unitMinor       Int // prix de vente unitaire
+  currency        String
+  // Prix d'achat historisé : c'est ce qui permet de recalculer la marge
+  // réellement réalisée, des mois plus tard.
+  costMinor       Int
+  costCurrency    String
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+enum SupplierOrderStatus {
+  PENDING // créée, pas encore transmise
+  SENT // transmise au fournisseur
+  CONFIRMED
+  REJECTED // rupture de stock, refus
+  NO_RESPONSE // silence au-delà du délai : annulation automatique
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+/// Une commande client se découpe en une sous-commande par fournisseur.
+/// Chacune a son propre cycle de vie : une partie peut être livrée pendant
+/// qu'une autre est remboursée.
+model SupplierOrder {
+  id             String              @id @default(cuid())
+  orderId        String
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplierId     String
+  supplier       Supplier            @relation(fields: [supplierId], references: [id])
+  status         SupplierOrderStatus @default(PENDING)
+  externalRef    String? // référence de la commande chez le fournisseur
+  carrier        String?
+  trackingNumber String?
+  trackingUrl    String?
+  costMinor      Int // ce que Djoli doit au fournisseur
+  costCurrency   String
+  sentAt         DateTime?
+  confirmedAt    DateTime?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  failureReason  String?
+  attempts       Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  items    OrderItem[]
+  payoutId String?
+  payout   Payout?     @relation(fields: [payoutId], references: [id])
+
+  @@index([supplierId, status])
+  @@index([status, sentAt])
+  @@map("supplier_orders")
+}
+
+// ---------------------------------------------------------------------------
+// Encaissements (implémentation en phase 3, modèle posé dès maintenant)
+// ---------------------------------------------------------------------------
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId     String
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider    String // LENGOPAY | STRIPE | MANUAL | …
+  method      String? // lp-om-gn, mtn-gn, card, …
+  status      PaymentStatus @default(PENDING)
+  amountMinor Int
+  currency    String
+  externalRef String?
+  payload     Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([provider, externalRef])
+  @@map("payments")
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  paymentId   String
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amountMinor Int
+  currency    String
+  reason      String
+  status      String   @default("PENDING")
+  externalRef String?
+  createdAt   DateTime @default(now())
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+/// Ce que Djoli reverse à un fournisseur pour un lot de sous-commandes.
+model Payout {
+  id          String   @id @default(cuid())
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id])
+  amountMinor Int
+  currency    String
+  status      String   @default("PENDING")
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  reference   String?
+  createdAt   DateTime @default(now())
+
+  supplierOrders SupplierOrder[]
+
+  @@index([supplierId, status])
+  @@map("payouts")
+}
+
+// ---------------------------------------------------------------------------
+// Exploitation : synchros, webhooks, audit
+// ---------------------------------------------------------------------------
+
+enum SyncJobType {
+  CATALOG
+  STOCK
+  PRICE
+}
+
+enum SyncJobStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+/// Journal des synchronisations : indispensable pour respecter les quotas
+/// d'API (dépasser une limite peut faire suspendre un compte revendeur) et
+/// pour savoir depuis quand une quantité affichée n'a pas été rafraîchie.
+model SyncJob {
+  id            String        @id @default(cuid())
+  supplierId    String
+  supplier      Supplier      @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  type          SyncJobType
+  status        SyncJobStatus @default(RUNNING)
+  startedAt     DateTime      @default(now())
+  finishedAt    DateTime?
+  itemsSeen     Int           @default(0)
+  itemsChanged  Int           @default(0)
+  requestsUsed  Int           @default(0)
+  error         String?
+  report        Json?
+
+  @@index([supplierId, type, startedAt])
+  @@map("sync_jobs")
+}
+
+/// Journal des webhooks reçus, pour l'idempotence : un fournisseur peut
+/// renvoyer le même événement plusieurs fois.
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  source      String // CJ | SHOPIFY | LENGOPAY | …
+  externalId  String?
+  topic       String?
+  payload     Json
+  processedAt DateTime?
+  error       String?
+  receivedAt  DateTime @default(now())
+
+  @@unique([source, externalId])
+  @@index([source, processedAt])
+  @@map("webhook_events")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String
+  targetId   String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

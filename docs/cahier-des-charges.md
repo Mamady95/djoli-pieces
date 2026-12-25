@@ -1,6 +1,6 @@
 # Djoli Pièces — Cahier des charges
 
-**Version** : 0.2
+**Version** : 0.3
 **Date** : 25 décembre 2026
 **Statut** : à valider — les points marqués `⚠️` restent à trancher
 
@@ -34,6 +34,9 @@ Djoli Pièces est un **portail international de vente de pièces détachées pou
 | Sources du catalogue | **API de fournisseurs spécialisés auto** en priorité, **+** CJdropshipping / AliExpress, **+** boutiques Shopify, **+** vendeurs qui s'inscrivent |
 | Base technique | **Next.js + Prisma sur mesure** (repo actuel) |
 | Marchés | **Afrique, Europe, Amérique** — multi-devises, multi-langues |
+| Marché de lancement | **Afrique** — l'architecture reste multi-pays dès le départ |
+| Port et douane | **Inclus dans le prix affiché** — aucune surprise à la livraison |
+| Catalogue de départ | **CJdropshipping** (compte déjà actif), en attendant les comptes revendeur spécialisés |
 | Paiement | **Lengo Pay** prévu, **implémentation reportée** à une phase ultérieure |
 | Stock | Quantité restante affichée et **synchronisée en continu**, modèle CJdropshipping |
 
@@ -303,12 +306,12 @@ Connecteurs **Inter Cars** (Europe) et **Turn 14** (USA), sous réserve des comp
 
 | # | Question | Bloque |
 |---|---|---|
-| 1 | Par quel marché on lance (Afrique, Europe ou Amérique) ? | Priorité des connecteurs et des comptes |
+| ~~1~~ | ~~Par quel marché on lance ?~~ → **Afrique** | ✅ tranché |
 | 2 | Licence TecDoc, ou compatibilité approximative des fournisseurs ? | Phase 2 (recherche par véhicule) |
-| 3 | Port et douane inclus dans le prix affiché ? | Phase 1 (calcul de prix) |
+| ~~3~~ | ~~Port et douane inclus dans le prix affiché ?~~ → **oui, inclus** | ✅ tranché |
 | 4 | Quelle entité juridique encaisse, et dans quel pays ? | Phase 3 (comptes marchand et revendeur) |
 | 5 | Des comptes revendeur sont-ils déjà ouverts quelque part ? | Phase 2 |
-| 6 | Le catalogue auto de CJdropshipping suffit-il pour démarrer, ou faut-il attendre un vrai distributeur spécialisé ? | Phase 1 (contenu du catalogue) |
+| ~~6~~ | ~~Le catalogue CJ suffit-il pour démarrer ?~~ → **oui** | ✅ tranché |
 | 7 | Devises et commissions de Lengo Pay | Phase 3 |
 
 Les questions 4 et 5 demandent des démarches administratives. Elles ne dépendent pas du code et conditionnent les phases 2 et 3 : plus tôt elles démarrent, mieux c'est.
