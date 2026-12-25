@@ -360,9 +360,11 @@ async function main() {
       name: "CJdropshipping",
       slug: "cjdropshipping",
       type: "CJ",
-      // Le connecteur ne tournera qu'une fois les identifiants saisis :
-      // tant qu'ils manquent, le fournisseur reste en brouillon.
-      status: "DRAFT",
+      // Le compte CJ est actif, donc ses offres sont vendables. Ce qui manque
+      // est la clé d'API : la synchronisation et la transmission automatique
+      // des commandes resteront bloquées tant qu'elle n'est pas saisie.
+      status: "ACTIVE",
+      originCountry: "CN",
       currency: "USD",
       defaultMarginBps: 3500,
       processingDays: 3,
@@ -388,6 +390,7 @@ async function main() {
       slug: "auto-pieces-madina",
       type: "MANUAL",
       status: "ACTIVE",
+      originCountry: "GN", // vendeur local : aucune importation, donc aucune douane
       currency: "GNF",
       defaultMarginBps: 1800,
       processingDays: 1,

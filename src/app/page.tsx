@@ -1,98 +1,153 @@
-export default function Home() {
+import Link from "next/link";
+import { PartCard } from "@/components/part-card";
+import { SearchForm } from "@/components/search-form";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { VehiclePicker } from "@/components/vehicle-picker";
+import { listCategories, listVehicleMakes, searchParts } from "@/lib/catalog";
+import { currentDestination } from "@/lib/session";
+
+export default async function Home() {
+  const destination = await currentDestination();
+  const [categories, makes, popular] = await Promise.all([
+    listCategories(),
+    listVehicleMakes(),
+    searchParts({
+      country: destination.country,
+      currency: destination.currency,
+      perPage: 4,
+    }),
+  ]);
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between p-8 bg-gradient-to-br from-blue-50 to-green-50">
-      {/* Header */}
-      <header className="w-full max-w-6xl py-6">
-        <div className="flex justify-between items-center">
-          <div className="flex items-center space-x-2">
-            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-xl">GP</span>
+    <>
+      <SiteHeader destination={destination} />
+
+      <main className="flex-1">
+        <section className="bg-nuit-900 px-4 pb-10 pt-8 text-white">
+          <div className="mx-auto max-w-4xl text-center">
+            <h1 className="text-2xl font-bold sm:text-4xl">
+              La pièce qu&apos;il vous faut, livrée en {destination.name}
+            </h1>
+            <p className="mt-3 text-nuit-200">
+              Prix tout compris : transport et droits de douane déjà dedans. Vous
+              commandez ici, le fournisseur confirme et livre.
+            </p>
+
+            <div className="mt-6">
+              <SearchForm size="large" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">Guinée Pièces</h1>
-          </div>
-          <nav className="flex space-x-6">
-            <button className="text-gray-600 hover:text-blue-600">Accueil</button>
-            <button className="text-gray-600 hover:text-blue-600">Catégories</button>
-            <button className="text-gray-600 hover:text-blue-600">Vendeurs</button>
-            <button className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
-              Connexion
-            </button>
-          </nav>
-        </div>
-      </header>
 
-      {/* Hero Section */}
-      <section className="w-full max-w-6xl text-center py-16">
-        <h1 className="text-5xl font-bold text-gray-900 mb-6">
-          🚀 Bienvenue sur 
-          <span className="text-blue-600"> Guinée Pièces</span>
-        </h1>
-        <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-          La première marketplace de pièces détachées en Guinée. 
-          Prix fixes, qualité garantie, retrait sécurisé.
-        </p>
-        
-        {/* Search Bar */}
-        <div className="bg-white p-2 rounded-2xl shadow-lg max-w-2xl mx-auto mb-12">
-          <div className="flex">
-            <input 
-              type="text" 
-              placeholder="🔍 Rechercher une pièce, une référence..."
-              className="flex-1 px-4 py-3 outline-none rounded-l-2xl"
-            />
-            <button className="bg-blue-600 text-white px-8 py-3 rounded-2xl hover:bg-blue-700">
-              Rechercher
-            </button>
-          </div>
-        </div>
-
-        {/* Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
-          <div className="bg-white p-6 rounded-2xl shadow-md">
-            <div className="text-3xl mb-4">🏷️</div>
-            <h3 className="text-xl font-semibold mb-2">Prix Fixes</h3>
-            <p className="text-gray-600">Pas de négociation, pas de mauvaise surprise</p>
-          </div>
-          
-          <div className="bg-white p-6 rounded-2xl shadow-md">
-            <div className="text-3xl mb-4">📱</div>
-            <h3 className="text-xl font-semibold mb-2">QR Code Sécurisé</h3>
-            <p className="text-gray-600">Retrait en magasin avec code unique</p>
-          </div>
-          
-          <div className="bg-white p-6 rounded-2xl shadow-md">
-            <div className="text-3xl mb-4">💳</div>
-            <h3 className="text-xl font-semibold mb-2">Mobile Money</h3>
-            <p className="text-gray-600">Paiement Orange Money & MTN</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Vehicle Type Selector */}
-      <section className="w-full max-w-6xl py-12">
-        <h2 className="text-3xl font-bold text-center mb-8">🚗 Choisissez votre type de véhicule</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-2xl mx-auto">
-          {[
-            { icon: '🚗', label: 'Voiture', active: true },
-            { icon: '🏍️', label: 'Moto', soon: true },
-            { icon: '🚛', label: 'Camion', soon: true },
-            { icon: '🚜', label: 'Engins', soon: true }
-          ].map((vehicle, index) => (
-            <div 
-              key={index}
-              className={`p-4 rounded-2xl text-center cursor-pointer transition-all ${
-                vehicle.active 
-                  ? 'bg-blue-600 text-white shadow-lg transform -translate-y-1' 
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              <div className="text-2xl mb-2">{vehicle.icon}</div>
-              <div className="font-semibold">{vehicle.label}</div>
-              {vehicle.soon && <div className="text-xs mt-1 opacity-70">Bientôt</div>}
+            <div className="mt-8 rounded-2xl bg-nuit-800 p-4 text-left">
+              <p className="mb-3 text-sm font-medium text-nuit-100">
+                Vous ne connaissez pas la référence ? Partez de votre véhicule.
+              </p>
+              <VehiclePicker
+                makes={makes.map((make) => ({
+                  id: make.id,
+                  name: make.name,
+                  models: make.models.map((model) => ({
+                    id: model.id,
+                    name: model.name,
+                    yearFrom: model.yearFrom,
+                    yearTo: model.yearTo,
+                    engines: model.engines.map((engine) => ({
+                      id: engine.id,
+                      name: engine.name,
+                      fuel: engine.fuel,
+                      powerHp: engine.powerHp,
+                    })),
+                  })),
+                }))}
+              />
             </div>
-          ))}
-        </div>
-      </section>
-    </main>
-  )
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-4 py-10">
+          <h2 className="text-lg font-semibold text-nuit-900">Par catégorie</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((category) => (
+              <div
+                key={category.id}
+                className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-nuit-100"
+              >
+                <Link
+                  href={`/recherche?categorie=${category.slug}`}
+                  className="font-semibold text-nuit-900 hover:text-ambre-600"
+                >
+                  {category.name}
+                </Link>
+                <ul className="mt-2 space-y-1 text-sm text-nuit-600">
+                  {category.children.map((child) => (
+                    <li key={child.id}>
+                      <Link
+                        href={`/recherche?categorie=${child.slug}`}
+                        className="hover:text-ambre-600"
+                      >
+                        {child.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {popular.parts.length > 0 && (
+          <section className="mx-auto max-w-6xl px-4 pb-10">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-lg font-semibold text-nuit-900">
+                Pièces disponibles maintenant
+              </h2>
+              <Link href="/recherche" className="text-sm text-nuit-600 hover:text-ambre-600">
+                Tout le catalogue ({popular.total})
+              </Link>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {popular.parts.map((part) => (
+                <PartCard key={part.id} part={part} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="bg-white py-10">
+          <div className="mx-auto max-w-6xl px-4">
+            <h2 className="text-lg font-semibold text-nuit-900">Comment ça marche</h2>
+            <ol className="mt-4 grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  titre: "Vous commandez ici",
+                  texte:
+                    "Le prix affiché est le prix final : pièce, transport et douane compris.",
+                },
+                {
+                  titre: "Le fournisseur confirme",
+                  texte:
+                    "La commande lui est transmise aussitôt. S'il ne peut pas la servir, vous êtes remboursé.",
+                },
+                {
+                  titre: "Il expédie et livre",
+                  texte:
+                    "Vous suivez chaque colis depuis votre espace, fournisseur par fournisseur.",
+                },
+              ].map((etape, index) => (
+                <li key={etape.titre} className="rounded-xl bg-nuit-50 p-4">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-nuit-900 font-bold text-ambre-400">
+                    {index + 1}
+                  </span>
+                  <p className="mt-3 font-semibold text-nuit-900">{etape.titre}</p>
+                  <p className="mt-1 text-sm text-nuit-600">{etape.texte}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </>
+  );
 }

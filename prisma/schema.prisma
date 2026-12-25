@@ -99,6 +99,10 @@ model Supplier {
   status          SupplierStatus @default(DRAFT)
   ownerId         String? // vendeur propriétaire, pour les fournisseurs MANUAL
   owner           User?          @relation(fields: [ownerId], references: [id])
+  /// Pays d'où part la marchandise. Détermine si la vente est une
+  /// importation : un vendeur de Conakry qui livre Conakry ne fait passer
+  /// aucune douane, et son prix ne doit pas en porter.
+  originCountry   String         @default("CN")
   currency        String // devise des prix d'achat du fournisseur
   defaultMarginBps Int           @default(3500)
   processingDays  Int            @default(2) // délai de préparation annoncé

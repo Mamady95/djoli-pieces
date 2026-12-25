@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Djoli Pièces
 
-## Getting Started
+Portail international de vente de pièces détachées pour véhicules. L'acheteur
+cherche et commande ici ; le fournisseur connecté confirme, expédie et livre.
+Djoli ne détient aucun stock.
 
-First, run the development server:
+Le cadrage complet est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md).
+
+## Démarrer
 
 ```bash
+npm install
+cp .env.example .env          # renseigner au moins DATABASE_URL
+npm run db:migrate            # crée le schéma
+npm run db:seed               # fournisseurs, catalogue et véhicules de départ
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | serveur de développement |
+| `npm test` | tests unitaires (prix, monnaie, connecteurs) |
+| `npm run typecheck` | vérification TypeScript |
+| `npm run db:migrate` | migration Prisma |
+| `npm run db:seed` | jeu de données de départ |
+| `npm run db:studio` | explorateur de base |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Comment c'est construit
 
-## Learn More
+**Une interface, plusieurs fournisseurs.** Chaque source de pièces implémente
+`SupplierConnector` (`src/lib/suppliers/types.ts`) : catalogue, stock, prix en
+temps réel, commande, suivi. Le reste du portail ignore à qui il parle.
+Ajouter un fournisseur, c'est écrire une implémentation et l'enregistrer dans
+`registry.ts`.
 
-To learn more about Next.js, take a look at the following resources:
+| Connecteur | État |
+|---|---|
+| `ManualVendorConnector` | vendeur sans API : notification, confirmation à la main |
+| `CjConnector` | CJdropshipping — catalogue, stock, fret, commande |
+| Inter Cars, Turn 14, Shopify, AliExpress | phases suivantes |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Les prix ne sont pas stockés, ils sont calculés** (`src/lib/pricing.ts`) :
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+prix = (achat + port + douane) × change × (1 + marge) → arrondi commercial
+```
 
-## Deploy on Vercel
+Port et douane sont inclus dans le prix affiché : rien n'est réclamé à la
+livraison. La douane ne s'applique qu'aux pièces importées — un vendeur qui
+livre son propre pays n'en porte pas.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**La destination commande tout.** Le pays du visiteur filtre les fournisseurs,
+donc le catalogue, les prix et les délais. Un distributeur qui ne dessert pas
+ce pays n'apparaît pas.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Les montants sont des entiers** en unité mineure de leur devise. Le franc
+guinéen et le franc CFA n'ont pas de décimales.
+
+## État d'avancement
+
+Phase 1 en cours : catalogue multi-fournisseurs, recherche par référence et par
+véhicule, panier avec vérification de stock, commande transmise **sans paiement
+en ligne**. Le paiement (Lengo Pay, puis carte) arrive en phase 3 et s'insère
+derrière l'interface `PaymentProvider` sans toucher au reste du flux.

@@ -1,26 +1,49 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Djoli Pièces — repères visuels.
+ * Mobile d'abord, lisible en plein soleil et sur un écran bon marché :
+ * contrastes francs, pas de gris clair sur blanc.
+ */
+
+@theme {
+  --color-nuit-50: #f2f5f9;
+  --color-nuit-100: #e3e9f1;
+  --color-nuit-200: #c6d2e3;
+  --color-nuit-400: #6b82a3;
+  --color-nuit-600: #2f4866;
+  --color-nuit-700: #22364d;
+  --color-nuit-800: #182738;
+  --color-nuit-900: #101b27;
+
+  --color-ambre-50: #fff8eb;
+  --color-ambre-100: #ffecc6;
+  --color-ambre-400: #f5a623;
+  --color-ambre-500: #e08c00;
+  --color-ambre-600: #b36f00;
+
+  --color-vert-50: #ecfdf3;
+  --color-vert-600: #0b8a4b;
+  --color-vert-700: #086b3a;
+
+  --color-brique-50: #fef2f2;
+  --color-brique-600: #c0392b;
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-nuit-50);
+  color: var(--color-nuit-900);
+  font-family: var(--font-sans);
+}
+
+/* Les références de pièces se lisent chiffre par chiffre. */
+.reference {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
