@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import {
   flagStaleSupplierOrders,
   markOrderPaid,
+  refreshSupplierOrderStatus,
   setSupplierOrderStatus,
   transmitSupplierOrder,
 } from "@/lib/fulfilment";
@@ -29,6 +30,13 @@ export async function transmitAction(formData: FormData) {
   const id = String(formData.get("supplierOrderId") ?? "");
   const path = String(formData.get("retour") ?? "/admin/commandes");
   back(path, await transmitSupplierOrder(id, admin.id));
+}
+
+export async function refreshStatusAction(formData: FormData) {
+  const admin = await requireRole("ADMIN");
+  const id = String(formData.get("supplierOrderId") ?? "");
+  const path = String(formData.get("retour") ?? "/admin/commandes");
+  back(path, await refreshSupplierOrderStatus(id, admin.id));
 }
 
 export async function setSupplierOrderStatusAction(formData: FormData) {
@@ -137,6 +145,7 @@ export async function updateSupplierAction(formData: FormData) {
       stockDisplayCap: formData.get("stockDisplayCap")
         ? number("stockDisplayCap", 0) || null
         : null,
+      simulationMode: formData.get("simulationMode") === "on",
       contactPhone: String(formData.get("contactPhone") ?? "") || null,
       contactWhatsapp: String(formData.get("contactWhatsapp") ?? "") || null,
     },

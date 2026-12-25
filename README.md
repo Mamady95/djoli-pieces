@@ -8,13 +8,33 @@ Le cadrage complet est dans [`docs/cahier-des-charges.md`](docs/cahier-des-charg
 
 ## Démarrer
 
+Il faut Node 20 ou plus et un PostgreSQL 14 ou plus accessible.
+
 ```bash
 npm install
-cp .env.example .env          # renseigner au moins DATABASE_URL
+cp .env.example .env
+```
+
+Dans `.env`, renseigner deux valeurs :
+
+```ini
+DATABASE_URL="postgresql://postgres:motdepasse@localhost:5432/djoli_pieces?schema=public"
+# clé de chiffrement des identifiants fournisseurs (32 octets en base64)
+SUPPLIER_CREDENTIALS_KEY="…"
+```
+
+La clé se génère avec `openssl rand -base64 32` (ou, sans openssl,
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
+Elle chiffre les clés d'API des fournisseurs : sans elle, l'application démarre
+mais refuse d'enregistrer un identifiant.
+
+```bash
 npm run db:migrate            # crée le schéma
 npm run db:seed               # fournisseurs, catalogue et véhicules de départ
-npm run dev
+npm run dev                   # http://localhost:3000
 ```
+
+Le back-office est sur `/connexion` (comptes de démonstration plus bas).
 
 ## Scripts
 
@@ -80,6 +100,29 @@ via `SEED_ADMIN_PASSWORD` / `SEED_VENDOR_PASSWORD`) :
 `admin@djolipieces.com` / `djoli-admin` et `madina@djolipieces.com` /
 `djoli-vendeur`.
 
+## Mode simulation
+
+Le connecteur CJdropshipping sait parler à un **faux serveur** qui répond
+exactement comme l'API réelle : mêmes chemins, même enveloppe
+`{ code, result, message, data }`, prix en dollars sous forme de chaîne,
+commandes créées impayées. Il permet d'éprouver tout le flux — import du
+catalogue, stocks qui bougent, calcul du fret, passage de commande, suivi —
+sans compte CJ ni clé d'API.
+
+Le seed l'active pour CJdropshipping. L'interrupteur est sur la fiche du
+fournisseur, dans `/admin/fournisseurs`.
+
+Les données produites sont fausses, et le portail le dit partout : bandeau en
+haut des pages publiques, pastille dans la liste des fournisseurs, mention dans
+chaque message de synchronisation. Pour passer en réel : saisir l'e-mail et la
+clé d'API CJ sur la fiche du fournisseur (ils sont chiffrés avant
+enregistrement), puis décocher « Mode simulation ». Aucune autre ligne de code
+ne change — seul le `fetch` du client HTTP est remplacé.
+
+Le simulateur vit dans `src/lib/suppliers/cj/simulator.ts` ; les tests de
+`src/lib/suppliers/cj/cj.test.ts` parcourent le connecteur de bout en bout
+contre lui.
+
 ## État d'avancement
 
 Phase 1 en cours : catalogue multi-fournisseurs, recherche par référence et par
@@ -89,5 +132,6 @@ derrière l'interface `PaymentProvider` sans toucher au reste du flux.
 
 Les back-offices administrateur et vendeur sont en place ; le règlement des
 commandes y est enregistré à la main (`provider: MANUAL`) en attendant Lengo
-Pay. Prochaine étape : brancher la vraie API CJdropshipping (il faut l'e-mail
-et la clé d'API du compte CJ, à saisir dans la fiche fournisseur).
+Pay. Le connecteur CJdropshipping est branché et éprouvé de bout en bout contre
+un simulateur : il ne lui manque que la clé d'API du compte pour passer en
+réel.

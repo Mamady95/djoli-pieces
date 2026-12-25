@@ -55,6 +55,14 @@ export default async function AdminSupplierDetail({
       </header>
       {supplier.notes && <p className="mt-2 text-sm text-nuit-600">{supplier.notes}</p>}
 
+      {supplier.simulationMode && (
+        <p className="mt-3 rounded-xl bg-ambre-50 px-4 py-3 text-sm text-ambre-600 ring-1 ring-ambre-500/30">
+          <strong>Mode simulation actif.</strong> Le connecteur parle à un faux serveur
+          CJ : le catalogue, les stocks et les commandes transmises sont inventés. À
+          couper dès que la vraie clé d&apos;API est saisie.
+        </p>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-nuit-100">
           <h2 className="font-semibold text-nuit-900">Réglages</h2>
@@ -133,6 +141,24 @@ export default async function AdminSupplierDetail({
                 defaultValue={supplier.contactWhatsapp ?? ""}
                 className={inputClass}
               />
+            </div>
+            <div className="sm:col-span-2 rounded-lg bg-nuit-50 p-3">
+              <label className="flex items-start gap-2 text-sm text-nuit-900">
+                <input
+                  type="checkbox"
+                  name="simulationMode"
+                  defaultChecked={supplier.simulationMode}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">Mode simulation</span>
+                  <span className="block text-xs text-nuit-600">
+                    Répond à la place de l&apos;API du fournisseur, sans clé, pour
+                    éprouver le flux complet. Les données produites sont fausses et
+                    signalées comme telles.
+                  </span>
+                </span>
+              </label>
             </div>
             <div className="sm:col-span-2">
               <button className={buttonClass}>Enregistrer</button>

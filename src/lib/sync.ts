@@ -111,11 +111,14 @@ export async function runSync(
     await audit(actorId, `sync.${type.toLowerCase()}`, "Supplier", supplierId);
 
     const label = type === "CATALOG" ? "Catalogue" : "Stocks";
+    // Une donnée simulée doit se signaler partout où elle apparaît, sans quoi
+    // elle finit par être prise pour un vrai stock.
+    const origine = supplier.simulationMode ? " Données simulées, pas l'API réelle." : "";
     return {
       ok: !report.partial,
       message: report.partial
-        ? `${label} : synchronisation partielle, ${report.itemsChanged} ligne(s) mise(s) à jour. ${report.errors[0] ?? ""}`
-        : `${label} : ${report.itemsChanged} ligne(s) mise(s) à jour sur ${report.itemsSeen} vue(s).`,
+        ? `${label} : synchronisation partielle, ${report.itemsChanged} ligne(s) mise(s) à jour. ${report.errors[0] ?? ""}${origine}`
+        : `${label} : ${report.itemsChanged} ligne(s) mise(s) à jour sur ${report.itemsSeen} vue(s).${origine}`,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/money";
 import {
   markPaidAction,
+  refreshStatusAction,
   setSupplierOrderStatusAction,
   transmitAction,
 } from "../../actions";
@@ -135,6 +136,15 @@ export default async function AdminOrderDetail({
                 {sub.externalRef ? ` · référence fournisseur ${sub.externalRef}` : ""}
               </p>
 
+              {sub.awaitingSupplierPayment && (
+                <p className="mt-2 rounded-lg bg-ambre-50 px-3 py-2 text-sm text-ambre-600">
+                  <strong>À régler chez {sub.supplier.name}.</strong> La commande y est
+                  créée mais impayée : tant qu&apos;elle n&apos;est pas réglée depuis le
+                  solde du compte, elle ne part pas en préparation — et le client, lui, a
+                  déjà payé.
+                </p>
+              )}
+
               {sub.failureReason && (
                 <p className="mt-2 rounded-lg bg-brique-50 px-3 py-2 text-sm text-brique-600">
                   {sub.failureReason}
@@ -164,6 +174,14 @@ export default async function AdminOrderDetail({
                       <input name="trackingNumber" className={inputClass} />
                     </div>
                     <button className={buttonClass}>Marquer expédiée</button>
+                  </form>
+                )}
+
+                {sub.externalRef && (
+                  <form action={refreshStatusAction}>
+                    <input type="hidden" name="supplierOrderId" value={sub.id} />
+                    <input type="hidden" name="retour" value={retour} />
+                    <button className={buttonLightClass}>Relever le statut chez le fournisseur</button>
                   </form>
                 )}
 

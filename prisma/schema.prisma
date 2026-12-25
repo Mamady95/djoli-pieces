@@ -130,6 +130,11 @@ model Supplier {
   // complètes du catalogue (Turn 14 : 24 h).
   catalogSyncMinHours Int        @default(24)
   stockSyncMinMinutes Int        @default(30)
+  /// Mode simulation : le connecteur parle à un faux serveur du fournisseur
+  /// au lieu de son API. Sert à éprouver tout le flux avant d'avoir les
+  /// identifiants. Les données produites sont fausses et signalées comme
+  /// telles dans tout le back-office.
+  simulationMode  Boolean        @default(false)
   contactEmail    String?
   contactPhone    String?
   contactWhatsapp String?
@@ -579,6 +584,10 @@ model SupplierOrder {
   shippedAt      DateTime?
   deliveredAt    DateTime?
   failureReason  String?
+  /// Le fournisseur a créé la commande mais attend d'être réglé (CJ crée ses
+  /// commandes impayées). Tant que ce drapeau est levé, le colis ne part pas,
+  /// alors que le client, lui, a déjà payé.
+  awaitingSupplierPayment Boolean    @default(false)
   attempts       Int                 @default(0)
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt

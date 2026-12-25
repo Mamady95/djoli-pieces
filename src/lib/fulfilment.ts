@@ -73,6 +73,7 @@ export async function transmitSupplierOrder(
         externalRef: placed.externalRef,
         sentAt: new Date(),
         failureReason: null,
+        awaitingSupplierPayment: placed.requiresPayment ?? false,
         attempts: { increment: 1 },
       },
     });
@@ -120,6 +121,12 @@ export async function setSupplierOrderStatus(
       carrier: extra.carrier ?? supplierOrder.carrier,
       trackingNumber: extra.trackingNumber ?? supplierOrder.trackingNumber,
       confirmedAt: status === "CONFIRMED" ? now : supplierOrder.confirmedAt,
+      // Le fournisseur ne confirme que ce qu'il a été payé : la relance de
+      // règlement n'a plus lieu d'être.
+      awaitingSupplierPayment:
+        status === "CONFIRMED" || status === "SHIPPED" || status === "DELIVERED"
+          ? false
+          : supplierOrder.awaitingSupplierPayment,
       shippedAt: status === "SHIPPED" ? now : supplierOrder.shippedAt,
       deliveredAt: status === "DELIVERED" ? now : supplierOrder.deliveredAt,
     },
@@ -136,6 +143,56 @@ export async function setSupplierOrderStatus(
   await recomputeOrderStatus(supplierOrder.orderId);
 
   return { ok: true, message: `Statut mis à jour : ${STATUS_LABELS[status]}.` };
+}
+
+/**
+ * Relit le statut d'une sous-commande chez le fournisseur.
+ *
+ * Un fournisseur qui expose une API dit lui-même où en est le colis : aller
+ * le lire évite de recopier à la main un numéro de suivi, et de laisser un
+ * client sans nouvelle parce que personne n'a pensé à regarder.
+ */
+export async function refreshSupplierOrderStatus(
+  supplierOrderId: string,
+  actorId: string | null,
+): Promise<ActionResult> {
+  const supplierOrder = await prisma.supplierOrder.findUnique({
+    where: { id: supplierOrderId },
+    include: { supplier: true },
+  });
+  if (!supplierOrder) return { ok: false, message: "Sous-commande introuvable." };
+  if (!supplierOrder.externalRef) {
+    return { ok: false, message: "Cette sous-commande n'a pas encore été transmise." };
+  }
+
+  try {
+    const connector = await connectorFor(supplierOrder.supplierId);
+    if (!connector.capabilities.orderApi) {
+      return {
+        ok: false,
+        message: `${supplierOrder.supplier.name} n'a pas d'API de suivi : le statut se saisit à la main.`,
+      };
+    }
+
+    const remote = await connector.getOrderStatus(supplierOrder.externalRef);
+    if (remote.status === supplierOrder.status && !remote.trackingNumber) {
+      return { ok: true, message: `Aucun changement : ${STATUS_LABELS[remote.status]}.` };
+    }
+
+    await setSupplierOrderStatus(supplierOrderId, remote.status, actorId, {
+      carrier: remote.carrier,
+      trackingNumber: remote.trackingNumber,
+    });
+    return {
+      ok: true,
+      message: `Relevé chez ${supplierOrder.supplier.name} : ${STATUS_LABELS[remote.status]}${
+        remote.trackingNumber ? `, suivi ${remote.trackingNumber}` : ""
+      }.`,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, message: `Relevé impossible : ${message}` };
+  }
 }
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {

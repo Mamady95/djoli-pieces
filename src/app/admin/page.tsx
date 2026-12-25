@@ -21,8 +21,16 @@ export default async function AdminDashboard({
   const { msg, err } = await searchParams;
   const staleLimit = new Date(Date.now() - STOCK_STALE_HOURS * 3_600_000);
 
-  const [aTransmettre, enAttentePaiement, stale, stockPerime, sansIdentifiants, dernieres] =
-    await Promise.all([
+  const [
+    aTransmettre,
+    enAttentePaiement,
+    stale,
+    stockPerime,
+    sansIdentifiants,
+    aReglerChezFournisseur,
+    enSimulation,
+    dernieres,
+  ] = await Promise.all([
       prisma.supplierOrder.count({ where: { status: "PENDING" } }),
       prisma.order.count({ where: { status: "AWAITING_PAYMENT" } }),
       staleSupplierOrders(),
@@ -36,8 +44,14 @@ export default async function AdminDashboard({
         where: {
           status: "ACTIVE",
           type: { not: "MANUAL" },
+          simulationMode: false,
           credentials: { none: { key: "api_key" } },
         },
+        select: { id: true, name: true },
+      }),
+      prisma.supplierOrder.count({ where: { awaitingSupplierPayment: true } }),
+      prisma.supplier.findMany({
+        where: { simulationMode: true },
         select: { id: true, name: true },
       }),
       prisma.order.findMany({
@@ -51,7 +65,7 @@ export default async function AdminDashboard({
     <>
       <Flash msg={msg} err={err} />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card
           title="À transmettre"
           value={aTransmettre}
@@ -72,6 +86,13 @@ export default async function AdminDashboard({
           tone={stale.length > 0 ? "alerte" : "ok"}
         />
         <Card
+          title="À régler chez le fournisseur"
+          value={aReglerChezFournisseur}
+          hint="commande créée mais impayée : le colis ne part pas"
+          tone={aReglerChezFournisseur > 0 ? "alerte" : "ok"}
+          href="/admin/commandes"
+        />
+        <Card
           title="Stocks périmés"
           value={stockPerime}
           hint={`non rafraîchis depuis plus de ${STOCK_STALE_HOURS} h`}
@@ -79,6 +100,15 @@ export default async function AdminDashboard({
           href="/admin/catalogue"
         />
       </div>
+
+      {enSimulation.length > 0 && (
+        <p className="mt-6 rounded-xl bg-ambre-50 px-4 py-3 text-sm text-ambre-600 ring-1 ring-ambre-500/30">
+          <strong>Mode simulation</strong> actif pour{" "}
+          {enSimulation.map((supplier) => supplier.name).join(", ")} : leur catalogue,
+          leurs stocks et les commandes qui leur sont transmises sont inventés par un
+          faux serveur. À couper avant toute vente réelle.
+        </p>
+      )}
 
       {sansIdentifiants.length > 0 && (
         <section className="mt-6 rounded-xl bg-ambre-50 p-4 ring-1 ring-ambre-500/30">

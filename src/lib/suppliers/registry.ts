@@ -10,6 +10,7 @@ import { prisma } from "../db";
 import { decryptSecret } from "../crypto";
 import { CjClient } from "./cj/client";
 import { CjConnector } from "./cj";
+import { createCjSimulator } from "./cj/simulator";
 import { ManualVendorConnector, type VendorNotifier } from "./manual";
 import { PrismaCatalogSink } from "./prisma-sink";
 import { SupplierError, type SupplierConnector } from "./types";
@@ -40,7 +41,7 @@ export async function connectorFor(
     case "CJ": {
       const email = await credential(supplier.id, "email");
       const apiKey = await credential(supplier.id, "api_key");
-      if (!email || !apiKey) {
+      if (!supplier.simulationMode && (!email || !apiKey)) {
         throw new SupplierError(
           supplier.id,
           "Identifiants CJ manquants (email + api_key)",
@@ -48,8 +49,11 @@ export async function connectorFor(
       }
       const client = new CjClient({
         supplierId: supplier.id,
-        email,
-        apiKey,
+        // En simulation, le faux serveur se contente d'identifiants non vides :
+        // aucune vraie clé n'est nécessaire, et aucune n'est inventée.
+        email: email ?? "simulation@djolipieces.com",
+        apiKey: apiKey ?? "simulation",
+        fetchImpl: supplier.simulationMode ? createCjSimulator() : undefined,
         tokenStore: {
           async read() {
             const row = await prisma.supplierCredential.findUnique({

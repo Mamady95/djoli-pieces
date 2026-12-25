@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { DestinationPicker } from "./destination-picker";
+import { SimulationBanner } from "./simulation-banner";
 import type { Destination } from "@/lib/destinations";
 
 export function SiteHeader({ destination }: { destination: Destination }) {
   return (
     <header className="bg-nuit-900 text-white">
+      <SimulationBanner />
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex items-center gap-2">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ambre-400 font-bold text-nuit-900">

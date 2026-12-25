@@ -394,17 +394,21 @@ async function main() {
       name: "CJdropshipping",
       slug: "cjdropshipping",
       type: "CJ",
-      // Le compte CJ est actif, donc ses offres sont vendables. Ce qui manque
-      // est la clé d'API : la synchronisation et la transmission automatique
-      // des commandes resteront bloquées tant qu'elle n'est pas saisie.
+      // Le compte CJ est actif, donc ses offres sont vendables. Tant que la
+      // vraie clé d'API n'est pas saisie, le connecteur tourne en mode
+      // simulation : un faux serveur répond comme CJ, ce qui permet
+      // d'éprouver tout le flux. À couper avant la moindre vente réelle.
       status: "ACTIVE",
+      simulationMode: true,
       originCountry: "CN",
       currency: "USD",
       defaultMarginBps: 3500,
       processingDays: 3,
       catalogSyncMinHours: 24,
       stockSyncMinMinutes: 30,
-      notes: "Compte actif. Identifiants à saisir dans le back-office (email + clé d'API).",
+      notes:
+        "Mode simulation : un faux serveur répond à la place de l'API CJ. " +
+        "Saisir l'e-mail et la clé d'API dans le back-office, puis couper la simulation.",
       zones: {
         create: AFRICA.map((zone) => ({
           country: zone.country,

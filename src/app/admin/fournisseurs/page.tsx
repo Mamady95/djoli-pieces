@@ -37,6 +37,7 @@ export default async function AdminSuppliers({
                   {supplier.name}
                 </Link>
                 <div className="flex gap-2">
+                  {supplier.simulationMode && <StatusPill label="simulation" tone="attente" />}
                   <StatusPill label={supplier.type} />
                   <StatusPill
                     label={supplier.status}
@@ -58,7 +59,14 @@ export default async function AdminSuppliers({
                   : "aucune destination"}
               </p>
 
-              {aBesoinDeCles && !aDesCles && (
+              {supplier.simulationMode && (
+                <p className="mt-2 rounded-lg bg-ambre-50 px-3 py-2 text-sm text-ambre-600">
+                  Mode simulation : catalogue, stocks et commandes sont inventés par un
+                  faux serveur, pas lus chez le fournisseur.
+                </p>
+              )}
+
+              {aBesoinDeCles && !aDesCles && !supplier.simulationMode && (
                 <p className="mt-2 rounded-lg bg-ambre-50 px-3 py-2 text-sm text-ambre-600">
                   Identifiants d&apos;API manquants : ni synchronisation ni transmission
                   automatique des commandes.
