@@ -58,9 +58,36 @@ ce pays n'apparaît pas.
 **Les montants sont des entiers** en unité mineure de leur devise. Le franc
 guinéen et le franc CFA n'ont pas de décimales.
 
+## Back-office
+
+Deux espaces, derrière `/connexion` (session en base, révocable ; aucun accès
+pour un compte acheteur) :
+
+- **`/admin`** — tableau de bord (commandes à transmettre, sous-commandes
+  muettes depuis plus de 48 h, stocks périmés, fournisseurs sans clé d'API),
+  commandes et transmission aux fournisseurs, fiche fournisseur (identifiants
+  d'API chiffrés, marge, zones desservies, quotas de synchronisation, lancement
+  d'une synchro), catalogue avec fraîcheur des stocks, réglages (taux de change,
+  douane, marges).
+- **`/vendeur`** — commandes reçues à confirmer, refuser (motif obligatoire,
+  transmis au client), expédier avec numéro de suivi, puis marquer livrées ;
+  gestion des pièces (prix, stock, mise en vente). Un vendeur ne voit que ses
+  propres fournisseurs, et l'adresse de livraison ne lui est montrée qu'une fois
+  la commande confirmée.
+
+Comptes créés par le seed, **à changer avant toute mise en ligne** (ou définis
+via `SEED_ADMIN_PASSWORD` / `SEED_VENDOR_PASSWORD`) :
+`admin@djolipieces.com` / `djoli-admin` et `madina@djolipieces.com` /
+`djoli-vendeur`.
+
 ## État d'avancement
 
 Phase 1 en cours : catalogue multi-fournisseurs, recherche par référence et par
 véhicule, panier avec vérification de stock, commande transmise **sans paiement
 en ligne**. Le paiement (Lengo Pay, puis carte) arrive en phase 3 et s'insère
 derrière l'interface `PaymentProvider` sans toucher au reste du flux.
+
+Les back-offices administrateur et vendeur sont en place ; le règlement des
+commandes y est enregistré à la main (`provider: MANUAL`) en attendant Lengo
+Pay. Prochaine étape : brancher la vraie API CJdropshipping (il faut l'e-mail
+et la clé d'API du compte CJ, à saisir dans la fiche fournisseur).

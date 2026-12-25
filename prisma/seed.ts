@@ -11,6 +11,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
@@ -239,6 +240,8 @@ async function main() {
   console.log("Nettoyage…");
   // Ordre imposé par les clés étrangères.
   await prisma.$transaction([
+    prisma.session.deleteMany(),
+    prisma.auditLog.deleteMany(),
     prisma.orderItem.deleteMany(),
     prisma.supplierOrder.deleteMany(),
     prisma.payment.deleteMany(),
@@ -263,6 +266,8 @@ async function main() {
     prisma.supplier.deleteMany(),
     prisma.dutyRule.deleteMany(),
     prisma.fxRate.deleteMany(),
+    prisma.address.deleteMany(),
+    prisma.user.deleteMany(),
   ]);
 
   console.log("Taux de change…");
@@ -354,6 +359,35 @@ async function main() {
     }
   }
 
+  console.log("Comptes du back-office…");
+  // Mots de passe de démonstration : à changer avant toute mise en ligne.
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "djoli-admin";
+  const vendorPassword = process.env.SEED_VENDOR_PASSWORD ?? "djoli-vendeur";
+
+  const admin = await prisma.user.create({
+    data: {
+      email: "admin@djolipieces.com",
+      phone: "+224600000001",
+      fullName: "Administration Djoli",
+      role: "ADMIN",
+      country: "GN",
+      currency: "GNF",
+      password: await bcrypt.hash(adminPassword, 10),
+    },
+  });
+
+  const vendor = await prisma.user.create({
+    data: {
+      email: "madina@djolipieces.com",
+      phone: "+224600000002",
+      fullName: "Auto Pièces Madina",
+      role: "VENDOR",
+      country: "GN",
+      currency: "GNF",
+      password: await bcrypt.hash(vendorPassword, 10),
+    },
+  });
+
   console.log("Fournisseurs…");
   const cj = await prisma.supplier.create({
     data: {
@@ -390,6 +424,7 @@ async function main() {
       slug: "auto-pieces-madina",
       type: "MANUAL",
       status: "ACTIVE",
+      ownerId: vendor.id,
       originCountry: "GN", // vendeur local : aucune importation, donc aucune douane
       currency: "GNF",
       defaultMarginBps: 1800,
@@ -502,6 +537,13 @@ async function main() {
     fournisseurs: await prisma.supplier.count(),
   };
   console.log("Terminé :", counts);
+  console.log(
+    `\nComptes du back-office :\n` +
+      `  Administration : admin@djolipieces.com / ${adminPassword}\n` +
+      `  Vendeur        : madina@djolipieces.com / ${vendorPassword}\n` +
+      `  À changer avant toute mise en ligne.`,
+  );
+  void admin;
 }
 
 function slugify(input: string): string {

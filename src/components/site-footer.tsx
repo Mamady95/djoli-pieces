@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function SiteFooter() {
   return (
     <footer className="mt-auto bg-nuit-900 text-nuit-200">
@@ -12,6 +14,11 @@ export function SiteFooter() {
         <p className="text-xs text-nuit-400">
           Les délais sont donnés en jours ouvrés et dépendent du fournisseur et de la
           destination.
+        </p>
+        <p className="pt-2 text-xs text-nuit-400">
+          <Link href="/connexion" className="hover:text-ambre-400">
+            Espace vendeurs et administration
+          </Link>
         </p>
       </div>
     </footer>

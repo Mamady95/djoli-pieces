@@ -47,8 +47,25 @@ model User {
   orders           Order[]
   garageVehicles   GarageVehicle[]
   auditLogs        AuditLog[]
+  sessions         Session[]
 
   @@map("users")
+}
+
+/// Session de connexion au back-office.
+/// Stockée en base plutôt que signée dans un cookie : une session doit
+/// pouvoir être révoquée immédiatement (vendeur écarté, poste perdu).
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 model Address {
