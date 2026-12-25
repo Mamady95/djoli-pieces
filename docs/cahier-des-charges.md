@@ -1,27 +1,27 @@
 # Djoli Pièces — Cahier des charges
 
-**Version** : 0.1 (brouillon de cadrage)
+**Version** : 0.2
 **Date** : 25 décembre 2026
-**Statut** : à valider — les points marqués `⚠️ À DÉCIDER` bloquent le développement
+**Statut** : à valider — les points marqués `⚠️` restent à trancher
 
 ---
 
 ## 1. Le projet en une phrase
 
-Djoli Pièces est un **portail de vente de pièces détachées pour véhicules** : le client cherche et paie sa pièce sur Djoli Pièces, mais c'est le fournisseur (boutique partenaire, grossiste dropshipping ou vendeur inscrit) qui confirme la commande, expédie et livre. Djoli ne détient aucun stock et se rémunère sur la marge appliquée au prix fournisseur.
+Djoli Pièces est un **portail international de vente de pièces détachées pour véhicules**. Le client cherche et paie sa pièce sur Djoli Pièces ; c'est le fournisseur connecté (grossiste spécialisé, distributeur, plateforme de dropshipping ou boutique partenaire) qui confirme, expédie et livre. Djoli ne détient aucun stock : **nous sommes une interface**, branchée par API sur les applications de vente des fournisseurs.
+
+**Marchés visés** : Afrique, Europe, Amérique.
 
 ### 1.1 Ce que Djoli fait
-
-- Agrège dans un seul catalogue les pièces de plusieurs fournisseurs hétérogènes
-- Permet de trouver la bonne pièce (par référence OEM ou par véhicule : marque / modèle / année / motorisation)
-- Encaisse le paiement du client (Mobile Money, carte)
-- Transmet la commande au bon fournisseur et suit son exécution jusqu'à la livraison
-- Gère le service client de premier niveau et les litiges
+- Agrège dans un seul catalogue les pièces de plusieurs fournisseurs hétérogènes, par API
+- Synchronise les stocks et les prix en continu, comme le fait CJdropshipping (quantité restante visible et remise à jour en permanence)
+- Permet de trouver la bonne pièce : référence OEM, VIN, plaque, ou marque → modèle → année → motorisation
+- Encaisse le paiement et transmet automatiquement la commande au bon fournisseur
+- Suit l'exécution jusqu'à la livraison et assure le service client de premier niveau
 
 ### 1.2 Ce que Djoli ne fait pas
-
 - Pas de stock, pas d'entrepôt, pas de logistique propre
-- Pas d'expédition : c'est le fournisseur qui expédie, sous sa marque ou en marque blanche
+- Pas d'expédition : le fournisseur expédie, idéalement en marque blanche
 - Pas de garantie constructeur : elle reste portée par le fournisseur
 
 ---
@@ -31,192 +31,223 @@ Djoli Pièces est un **portail de vente de pièces détachées pour véhicules**
 | Sujet | Décision |
 |---|---|
 | Flux d'achat | **Djoli encaisse puis transmet** la commande au fournisseur (dropshipping classique) |
-| Sources du catalogue | API dropshipping (CJdropshipping, AliExpress) **+** fournisseurs qui s'inscrivent eux-mêmes **+** boutiques Shopify connectées |
-| Base technique | **Next.js + Prisma sur mesure** (on repart du repo actuel) |
-| Marché & paiement | **Guinée** (Mobile Money, GNF) **+** carte bancaire (Stripe/PayPal) |
-| Langue | Français (interface et données) |
+| Sources du catalogue | **API de fournisseurs spécialisés auto** en priorité, **+** CJdropshipping / AliExpress, **+** boutiques Shopify, **+** vendeurs qui s'inscrivent |
+| Base technique | **Next.js + Prisma sur mesure** (repo actuel) |
+| Marchés | **Afrique, Europe, Amérique** — multi-devises, multi-langues |
+| Paiement | **Lengo Pay** prévu, **implémentation reportée** à une phase ultérieure |
+| Stock | Quantité restante affichée et **synchronisée en continu**, modèle CJdropshipping |
 
 ---
 
-## 3. Les acteurs
+## 3. Le système existant, vérifié
 
-| Acteur | Rôle | Accès |
-|---|---|---|
-| **Acheteur** | Particulier ou garage qui cherche et achète une pièce | Site public + espace « Mes commandes » |
-| **Fournisseur / Vendeur** | Grossiste, importateur, garage ou boutique qui publie ses pièces et exécute les commandes | Back-office vendeur |
-| **Administrateur Djoli** | Valide les fournisseurs, règle les marges, arbitre les litiges, supervise les commandes | Back-office admin |
-| **Connecteur automatique** | Robot qui synchronise un catalogue externe (CJ, Shopify) et transmet les commandes | Pas d'interface, tâches planifiées |
+Je n'ai pas accès aux conversations précédentes, mais les connecteurs sont branchés sur cette session, donc j'ai inspecté le système lui-même.
+
+**Boutique Shopify « Mak Market »** (`makedition.myshopify.com`) — plan Basic, devise GNF, Guinée.
+Le catalogue contient des produits importés de CJdropshipping : SKU préfixés `CJ…`, étiquettes `cj` et `europe-amerique`, catégories en français (Mode, Maison, Beauté, Sport et bien-être, High-tech, Animaux), prix en GNF, **quantités de stock synchronisées depuis les entrepôts CJ** (`inventoryPolicy: DENY`, donc vente bloquée à zéro). Tous les produits sont en brouillon.
+
+**n8n — « Agent Ventes global (MAK Edition) »** (publié, actif).
+L'architecture est exactement le bon schéma : une **porte d'entrée par plateforme** (un déclencheur webhook + un nœud « Normaliser » qui remet l'événement au format commun), puis un **cœur unique** qui écrit dans Google Sheets, envoie le mail de remerciement et pousse l'alerte Telegram. Deux portes aujourd'hui : Shopify et Chariow. La note du workflow dit comment en ajouter une : nouveau déclencheur + nouveau normaliseur, et rien d'autre à changer.
+
+**Ce que j'en retiens pour Djoli Pièces** : ce motif « porte d'entrée + normaliseur + cœur commun » est précisément ce qu'il faut pour brancher N fournisseurs hétérogènes. Je le reprends tel quel côté code, sous le nom de `SupplierConnector` (§ 6). Et les briques n8n existantes (alerte Telegram, journal Google Sheets, mail transactionnel) sont réutilisables pour les commandes Djoli sans rien redévelopper.
 
 ---
 
-## 4. Parcours principal (le cœur du système)
+## 4. La conséquence majeure du passage à l'international
+
+Un portail mondial n'est pas un portail guinéen avec plus de devises. **Un distributeur américain n'expédie pas à Conakry à un prix acceptable, et un grossiste polonais n'expédie pas à Atlanta.** Le catalogue n'est donc pas le même selon l'endroit d'où regarde le visiteur.
+
+D'où une règle structurante, à mettre dans le code dès le premier jour :
+
+> Chaque fournisseur déclare ses **zones de livraison**. Le pays de destination du visiteur est choisi (ou déduit) **avant l'affichage du catalogue**, et toute recherche est filtrée sur les fournisseurs capables de livrer ce pays.
+
+Conséquences concrètes :
+- Le sélecteur de pays est un élément de navigation principal, pas un réglage caché dans le pied de page
+- Une même pièce peut avoir trois offres différentes selon la destination (prix, délai, fournisseur)
+- Les devises d'affichage suivent la destination : GNF / XOF, EUR, USD
+- Les frais de port et les droits de douane dépendent du couple (fournisseur, destination)
+- Les langues : français et anglais au minimum
+
+`⚠️ À DÉCIDER` — **Par quel marché on lance ?** Tout ouvrir d'un coup, c'est multiplier les problèmes (comptes fournisseurs, fiscalité, logistique) avant d'avoir une seule vente. Je recommande d'ouvrir **un marché à la fois** — celui où tu as déjà un compte fournisseur et un moyen d'encaisser — l'architecture étant multi-pays dès le départ.
+
+---
+
+## 5. Parcours principal
 
 ```
-1. L'acheteur cherche  →  par référence OEM, par véhicule, ou par catégorie
-2. Il compare          →  plusieurs fournisseurs peuvent vendre la même pièce
-3. Il ajoute au panier →  le panier peut contenir des pièces de plusieurs fournisseurs
-4. Il paie sur Djoli   →  Mobile Money ou carte
-5. Djoli découpe       →  1 commande client = N sous-commandes, une par fournisseur
-6. Djoli transmet      →  via API (CJ/Shopify) ou notification (vendeur manuel)
-7. Le fournisseur      →  confirme, prépare, expédie, fournit un numéro de suivi
-   confirme et livre
-8. Djoli suit          →  remonte le statut et le suivi dans l'espace client
-9. Livraison           →  le fournisseur ou son transporteur livre l'acheteur
-10. Djoli reverse      →  paiement du fournisseur, Djoli garde sa marge
+1. Le visiteur choisit sa destination  →  filtre les fournisseurs disponibles
+2. Il cherche sa pièce                 →  référence OEM, VIN, plaque, ou véhicule
+3. Il compare les offres               →  prix, délai, fournisseur, stock restant
+4. Il ajoute au panier                 →  vérification du stock en temps réel
+5. Il paie sur Djoli                   →  (phase ultérieure : Lengo Pay + carte)
+6. Djoli découpe la commande           →  1 commande client = N sous-commandes
+7. Djoli transmet par API              →  au fournisseur de chaque sous-commande
+8. Le fournisseur confirme et expédie  →  numéro de suivi remonté par API/webhook
+9. Djoli suit et notifie               →  statut par sous-commande, alertes client
+10. Livraison, puis reversement        →  Djoli garde sa marge
 ```
 
-### 4.1 Le point critique : l'argent est encaissé avant la confirmation
+### 5.1 Le point critique : l'argent est encaissé avant la confirmation
 
-C'est **le risque numéro un** de ce modèle. Djoli prend l'argent à l'étape 4, mais le fournisseur ne confirme qu'à l'étape 7. Entre les deux, trois scénarios à traiter obligatoirement :
+C'est **le risque structurel du modèle**. Djoli prend l'argent à l'étape 5, le fournisseur ne confirme qu'à l'étape 8. Trois scénarios à coder obligatoirement, pas « plus tard » :
 
 - **Rupture de stock** → proposer une pièce équivalente, ou rembourser sous X heures
-- **Prix obsolète** (le fournisseur a augmenté son prix) → Djoli absorbe la différence ou annule et rembourse
-- **Fournisseur silencieux** (pas de réponse sous 48 h) → annulation automatique et remboursement
+- **Prix obsolète** (le fournisseur a augmenté son prix) → Djoli absorbe l'écart, ou annule et rembourse
+- **Fournisseur silencieux** (pas de réponse sous 48 h) → annulation et remboursement automatiques
 
-Ces trois cas doivent exister dans le code dès la V1, pas « plus tard ». Sans eux, chaque incident devient un litige manuel.
-
----
-
-## 5. Le catalogue : trouver la bonne pièce
-
-Une pièce auto ne se vend pas comme un t-shirt. L'acheteur doit être **certain** que la pièce va sur son véhicule. Le modèle de données doit donc porter la compatibilité.
-
-### 5.1 Trois façons de chercher
-
-1. **Par référence** — l'acheteur connaît la référence OEM ou équipementier (ex. `0 986 494 039`). Recherche exacte, avec gestion des équivalences entre marques.
-2. **Par véhicule** — marque → modèle → année → motorisation, puis navigation par catégorie de pièce. C'est le parcours principal pour un particulier.
-3. **Par catégorie / recherche libre** — freinage, filtration, embrayage, carrosserie…
-
-### 5.2 Hiérarchie du catalogue
-
-- **Catégorie** (arborescente) : Moteur > Distribution > Courroie de distribution
-- **Pièce canonique** (`Product`) : ce qu'on montre à l'acheteur — nom, référence, équipementier, photos, description
-- **Offre** (`Offer`) : ce que *un fournisseur donné* propose pour cette pièce — son SKU, son prix d'achat, son stock, son délai. Plusieurs offres pour une même pièce canonique.
-- **Compatibilité** (`Fitment`) : les motorisations sur lesquelles la pièce se monte
-
-`⚠️ À DÉCIDER` — **D'où viennent les données de compatibilité véhicule ?** Les fournisseurs dropshipping asiatiques donnent une compatibilité approximative, souvent en texte libre. Trois options :
-- (a) Saisie/import manuel d'une base véhicules Guinée (les 30-50 modèles les plus roulés suffisent au départ : Toyota Corolla, Hilux, Peugeot 206/307, Mercedes 190/200, Hyundai Starex…)
-- (b) Base de données commerciale (TecDoc) — fiable mais chère et sous licence
-- (c) On démarre sans compatibilité structurée, uniquement référence + texte, et on structure plus tard
-
-Ma recommandation : **(a)**, limité aux modèles réellement présents sur le marché guinéen. C'est un travail de saisie, pas de développement, et ça peut démarrer en parallèle du code.
+Sans ces trois cas, chaque incident devient un litige traité à la main.
 
 ---
 
 ## 6. Architecture : le connecteur fournisseur
 
-Les trois sources de catalogue (API dropshipping, vendeur inscrit, Shopify) sont très différentes, mais le reste du système doit les traiter de façon identique. D'où une **interface unique** que chaque source implémente :
+Le même motif que la « porte d'entrée + normaliseur » du workflow n8n existant, transposé en code. Chaque source implémente une interface unique ; le reste du système ignore à qui il parle :
 
 ```ts
 interface SupplierConnector {
-  syncCatalog(): Promise<SyncReport>              // importe / met à jour les offres
-  getQuote(sku, qty, destination): Promise<Quote> // prix + frais de port + délai, en temps réel
+  syncCatalog(): Promise<SyncReport>                 // import / mise à jour des offres
+  syncStock(skus?: string[]): Promise<StockReport>   // synchro fréquente des quantités
+  getQuote(sku, qty, destination): Promise<Quote>    // prix + port + délai, en temps réel
   placeOrder(supplierOrder): Promise<SupplierOrderRef>
   getOrderStatus(ref): Promise<SupplierOrderStatus>
   cancelOrder(ref): Promise<CancelResult>
+  shippingZones(): Country[]                         // où ce fournisseur livre
 }
 ```
 
-| Connecteur | Catalogue | Transmission de la commande | Suivi |
-|---|---|---|---|
-| `CjDropshippingConnector` | API, synchro planifiée | API | API + webhook |
-| `ShopifyConnector` | Admin API / GraphQL | Création de commande via API | Webhooks Shopify |
-| `ManualVendorConnector` | Le vendeur publie dans son back-office | Notification (e-mail + WhatsApp + back-office) | Le vendeur saisit le statut et le suivi à la main |
-| `AliExpressConnector` | *Phase 3* | *Phase 3* | *Phase 3* |
+### 6.1 Fournisseurs candidats
 
-Le `ManualVendorConnector` est le plus important à faire **en premier** : il ne dépend d'aucune API tierce, il permet de lancer le portail avec des fournisseurs locaux, et il sert de modèle de référence pour les autres.
+Tout ce qui suit est **à confirmer directement auprès de chaque fournisseur** : les pages publiques sont surtout du marketing, et les conditions d'accès changent.
+
+| Fournisseur | Zone | Intérêt | Ce qui est connu |
+|---|---|---|---|
+| **CJdropshipping** | Monde | Déjà utilisé et maîtrisé | API, stock temps réel, marque blanche. Catalogue auto limité (accessoires plus que pièces techniques) |
+| **Turn 14 Distribution** | USA | Le plus cité pour l'auto | API avec Client ID / Secret, dropship direct depuis le fabricant. **Compte revendeur obligatoire.** Catalogue complet à ne tirer qu'**une fois par 24 h** (limites de débit) |
+| **Keystone Automotive (LKQ)** | USA | Très gros catalogue | Intégrations API existantes via middleware |
+| **Meyer Distributing, Parts Unlimited, Wheel Pros / ATD** | USA | Compléments | API ou flux, selon le compte |
+| **Inter Cars** | Europe (Pologne) | Le plus intéressant pour l'Europe | API prix + stock par dépôt, commande, données financières ; **identifiant TecDoc dans le fichier produit** ; accès ouvert par un commercial. **Limite connue : le stock affiché est plafonné à 10** |
+| **Auto Partner** | Europe | Alternative Inter Cars | CustomerAPI, synchro quantités et prix nets planifiée |
+| **AliExpress** | Monde | Volume, prix bas | API dropshipping, qualité et délais hétérogènes |
+| **Boutiques Shopify** | Variable | Partenaires et ta propre boutique | Admin API + webhooks |
+| **Vendeurs inscrits** | Local | Garages, importateurs | Pas d'API : back-office vendeur |
+
+### 6.2 Les données de compatibilité véhicule
+
+Vendre une pièce auto, c'est garantir qu'elle va sur le véhicule. Deux sources de référence :
+
+- **TecDoc / TecAlliance** (Europe) : la référence du secteur. C'est un **catalogue**, pas une source de stock ou de prix — il se combine avec les fournisseurs. Accessible par Web Service API ou paquet de données, sous licence payante. Inter Cars fournit déjà l'identifiant TecDoc dans son fichier produit, ce qui permet de raccorder les deux.
+- **ACES / PIES** (Amérique du Nord) : les standards équivalents, utilisés par les distributeurs américains.
+
+`⚠️ À DÉCIDER` — **Licence TecDoc dès le départ, ou compatibilité approximative ?** Sans données de compatibilité structurées, la recherche par véhicule ne peut pas être fiable, et c'est le parcours principal d'un particulier. Trois options : licence TecDoc (fiable, coûteuse), données de compatibilité des fournisseurs eux-mêmes (gratuites, inégales), ou démarrage en recherche par référence uniquement.
+
+### 6.3 Construire les connecteurs ou passer par un middleware
+
+Des plateformes comme **Spark Shipping** ou **Flxpoint** ont déjà les connecteurs vers Turn 14, Keystone, Meyer et consorts. Les utiliser évite de réécrire chaque intégration, au prix d'un abonnement et d'une dépendance.
+
+Ma recommandation : **écrire nos propres connecteurs** — c'est le cœur de métier de Djoli et ça reste maîtrisable avec l'interface ci-dessus — mais garder le middleware en recours pour un fournisseur dont l'API serait trop pénible.
+
+### 6.4 Le vrai goulot d'étranglement : les comptes revendeur
+
+Presque tous les distributeurs spécialisés exigent une **candidature revendeur** avec documents d'entreprise, et certains imposent une boutique en ligne active depuis un an. **Ce n'est pas du développement, c'est de l'administratif — et ça conditionne tout le reste.** Les candidatures devraient partir maintenant, en parallèle du code.
+
+En attendant, deux sources sont immédiatement exploitables : **CJdropshipping** (compte déjà actif) et les **vendeurs inscrits** (aucune API tierce requise).
 
 ---
 
-## 7. Prix et marge
+## 7. Synchronisation des stocks et des prix
 
-Le prix affiché à l'acheteur se calcule, il ne se saisit pas :
+L'exigence : la quantité restante est affichée et **se met à jour en permanence**, comme avec CJdropshipping. Quatre mécanismes combinés :
+
+1. **Synchro complète planifiée** — catalogue entier, selon les limites de chaque API (Turn 14 : une fois par 24 h maximum)
+2. **Synchro différentielle fréquente** — quantités et prix uniquement, sur les références actives ou vues récemment
+3. **Webhooks** quand le fournisseur en propose (Shopify, CJ)
+4. **Vérification à la volée** — un appel `getQuote` au moment de l'ajout au panier **et** au moment du paiement. C'est la seule garantie réelle : une synchro planifiée est toujours en retard sur la réalité.
+
+Règles d'affichage :
+- Stock plafonné par le fournisseur (Inter Cars : 10) → afficher « 10+ », jamais un chiffre faux
+- Stock faible → afficher la quantité exacte, c'est ce qui déclenche l'achat
+- Référence non synchronisée depuis plus de X heures → marquée « disponibilité à confirmer », pas « en stock »
+- Chaque synchro est journalisée (`SyncJob`) : quota consommé, références modifiées, erreurs
+
+---
+
+## 8. Prix et marge
 
 ```
-prix_affiché = (prix_achat_fournisseur
-              + frais_de_port_fournisseur
-              + droits_de_douane_estimés)
+prix_affiché = (prix_achat + port_fournisseur + douane_estimée)
               × taux_de_change
               × (1 + marge)
               → arrondi commercial
 ```
 
-Paramètres à gérer dans le back-office admin :
+Réglages du back-office : marge (globale / par catégorie / par fournisseur / par offre, la plus spécifique l'emporte), taux de change avec coussin de sécurité, estimation douanière par catégorie et par destination, règle d'arrondi par devise.
 
-- **Marge** : globale, par catégorie, par fournisseur, ou par offre (la plus spécifique l'emporte)
-- **Taux de change** : USD/CNY → GNF, saisi manuellement ou via une API de taux, avec un coussin de sécurité (le GNF bouge)
-- **Douane** : estimation par catégorie de pièce
-- **Arrondi** : les prix en GNF se terminent proprement (ex. au millier le plus proche)
-
-`⚠️ À DÉCIDER` — **Les frais de douane et de transport international sont-ils inclus dans le prix affiché, ou facturés à part à la livraison ?** Inclus = prix plus élevé mais aucune surprise, et c'est ce qui construit la confiance. À part = prix d'appel attractif mais litiges garantis. Je recommande fortement **inclus**.
+`⚠️ À DÉCIDER` — **Port et douane inclus dans le prix affiché, ou facturés à part ?** Inclus = prix plus élevé, aucune surprise, confiance. À part = prix d'appel attractif, litiges garantis. Je recommande fortement **inclus**, surtout pour les livraisons intercontinentales où la douane peut dépasser le prix de la pièce.
 
 ---
 
-## 8. Paiement
+## 9. Paiement *(phase ultérieure)*
 
-### 8.1 Abstraction
+Implémentation reportée, mais l'abstraction est posée dès maintenant : une interface `PaymentProvider` (initier, vérifier, webhook, rembourser), une implémentation par prestataire, et aucun code métier qui connaisse Lengo Pay ou Stripe directement.
 
-Même logique que les connecteurs fournisseurs : une interface `PaymentProvider` (initier, vérifier, webhook, rembourser), et une implémentation par moyen de paiement. Aucun code métier ne doit connaître Orange Money ou Stripe directement.
+**Lengo Pay** — agrégateur guinéen lancé fin 2024, basé à Conakry. Partenaires annoncés en Guinée : Orange Money, MTN, PayCard, Soutra Money, Kulu. Il propose une API marchand, un bac à sable (`sandbox.lengopay.com`) et des extensions prêtes à l'emploi (WooCommerce, Shopify, PrestaShop, Magento, OpenCart). Un paquet Flutter publié documente deux flux : v1 par URL de paiement, v2 en encaissement direct (Orange Money Guinée, MTN MoMo Guinée). La documentation officielle est à vérifier sur leur portail développeurs.
 
-### 8.2 Moyens de paiement
+**Pour l'Europe et l'Amérique**, Lengo Pay ne couvrira pas la carte bancaire locale dans de bonnes conditions. Il faudra un second prestataire (Stripe, Checkout.com, PayPal) — d'où l'abstraction. À noter : **Stripe n'opère pas en Guinée**, un compte exige une entité dans un pays supporté.
 
-| Moyen | Statut | Remarque |
-|---|---|---|
-| Orange Money Guinée | V1 — prioritaire | Le moyen de paiement dominant |
-| MTN MoMo Guinée | V1 | |
-| Carte bancaire | V2 | Pour la diaspora qui achète des pièces pour la famille |
-| Virement / espèces en agence | À confirmer | Validation manuelle dans le back-office |
-
-`⚠️ À VÉRIFIER (bloquant)` — **L'agrégateur de paiement.** Deux contraintes réelles à lever avant de coder le paiement :
-
-1. **Stripe n'opère pas en Guinée** : un compte Stripe exige une entité dans un pays supporté. Si Djoli est enregistrée en Guinée, il faudra passer par un agrégateur africain pour la carte aussi.
-2. **La couverture du GNF** varie selon les agrégateurs. Candidats à comparer : **CinetPay**, **PayDunya**, **Hub2**, **Flutterwave**, **Paystack**. Il faut vérifier pour chacun : GNF supporté, Orange Money GN + MTN GN supportés, documents d'entreprise exigés, commission, délai de reversement.
-
-Je peux faire ce comparatif si tu veux, mais il te faudra de toute façon ouvrir un compte marchand — c'est une démarche administrative, pas technique. **Tant que ce choix n'est pas fait, le développement du paiement reste bloqué**, mais tout le reste (catalogue, recherche, panier, commandes, back-office) peut avancer.
-
-### 8.3 Reversement aux fournisseurs
-
-Djoli encaisse tout, puis reverse au fournisseur son prix d'achat. À prévoir : un solde par fournisseur, un historique des commandes dues, et un reversement manuel validé par l'admin (automatiser plus tard).
+`⚠️ À VÉRIFIER` — Devises supportées par Lengo Pay (GNF, XOF, EUR, USD ?), commissions, délais de reversement, documents exigés.
 
 ---
 
-## 9. Modèle de données (schéma Prisma cible)
+## 10. Obligations liées à l'encaissement
+
+Djoli est « une interface », mais **Djoli encaisse** : vis-à-vis de l'acheteur, c'est Djoli le vendeur. Trois points à ne pas découvrir après coup :
+
+- **Union européenne** : TVA à l'importation et guichet IOSS pour les colis de moins de 150 €, **droit de rétractation de 14 jours** quelle que soit la position du fournisseur
+- **États-Unis** : *sales tax* selon les États, règles de *nexus*
+- **Afrique** : droits de douane et formalités d'importation variables selon les pays
+
+Ce ne sont pas des sujets de développement, mais ils déterminent la politique de retour, donc le tunnel de commande et les CGV.
+
+---
+
+## 11. Modèle de données (schéma Prisma cible)
 
 ```
-User                 id, phone (identifiant principal), email?, password?, role, nom, createdAt
+User                 id, email?, phone?, password?, role, nom, pays, langue, devise
                      role ∈ { BUYER, VENDOR, ADMIN }
-Address              user, nom, téléphone, ville, quartier, repère, instructions
+Address              user, nom, téléphone, pays, ville, adresse, codePostal, instructions
 
-Supplier             nom, type (CJ | SHOPIFY | MANUAL | ALIEXPRESS), statut, owner (User?),
-                     margeParDéfaut, délaiTraitement, contact (tel/WhatsApp/email)
-SupplierCredential   supplier, clés API (chiffrées, jamais en clair dans la base)
+Supplier             nom, type (CJ | TURN14 | INTERCARS | SHOPIFY | MANUAL | ALIEXPRESS | …),
+                     statut, owner (User?), devise, margeParDéfaut, délaiTraitement,
+                     plafondStockAffiché?, quotaSynchro, contact
+SupplierZone         supplier ↔ pays desservis (+ délai et frais de port indicatifs)
+SupplierCredential   supplier, clés API chiffrées — jamais en clair dans la base
 
 Category             nom, slug, parent (arborescence)
 Brand                équipementier (Bosch, Valeo, Denso…) ou constructeur
-Product              référence, référencesÉquivalentes[], nom, description, brand, category, images[]
-Offer                product, supplier, sku, prixAchat, devise, stock, délai, fraisPort, actif
-                     → le prix de vente est calculé, pas stocké
+Product              référence, référencesÉquivalentes[], tecdocId?, nom, description,
+                     brand, category, images[], poids, dimensions
+Offer                product, supplier, sku, prixAchat, devise, stock, stockPlafonné,
+                     synchroLe, délai, fraisPort, actif
+                     → le prix de vente est calculé, jamais stocké en dur
 
-VehicleMake          Toyota, Peugeot, Mercedes…
-VehicleModel         make, nom, années
-VehicleEngine        model, motorisation, carburant, cylindrée
-Fitment              product ↔ vehicleEngine (compatibilité), source (manuelle | importée)
+VehicleMake / VehicleModel / VehicleEngine     base véhicules
+Fitment              product ↔ vehicleEngine, source (TECDOC | ACES | FOURNISSEUR | MANUELLE)
 
-Cart / CartItem      user?, session, offer, quantité, prixFigé
-Order                numéro, user, adresse, total, devise, statut, créée
+Cart / CartItem      user?, session, offer, quantité, prixFigé, destination
+Order                numéro, user, adresse, destination, total, devise, statut, créée
 OrderItem            order, offer, quantité, prixUnitaire, prixAchatUnitaire (marge historisée)
-SupplierOrder        order, supplier, statut, référenceFournisseur, transporteur, numéroSuivi,
-                     confirméeLe, expédiéeLe, livréeLe
-Payment              order, provider, statut, montant, référenceProvider, payload
-Refund               payment, montant, motif, statut
-Payout               supplier, montant, période, statut
+SupplierOrder        order, supplier, statut, référenceFournisseur, transporteur,
+                     numéroSuivi, confirméeLe, expédiéeLe, livréeLe
+Payment / Refund / Payout                      encaissements, remboursements, reversements
 
-SyncJob              supplier, type, statut, rapport      — traçabilité des synchros
-WebhookEvent         source, payload, traité              — idempotence des webhooks
-AuditLog             acteur, action, cible                — qui a changé quoi
+SyncJob              supplier, type, statut, quotaConsommé, rapport
+WebhookEvent         source, payload, traité        — idempotence
+AuditLog             acteur, action, cible          — qui a changé quoi
+FxRate               devise, taux, relevéLe, coussin
 ```
 
-### 9.1 Cycle de vie d'une commande
+### 11.1 Cycle de vie d'une commande
 
 ```
 PANIER
@@ -228,86 +259,56 @@ PANIER
                  └→ SANS_RÉPONSE (48 h) ──→ ANNULÉE ──→ REMBOURSÉE
 ```
 
-Chaque sous-commande (`SupplierOrder`) a son propre statut : dans un panier multi-fournisseurs, une partie peut être livrée pendant qu'une autre est remboursée. Le statut de la commande client est déduit de ses sous-commandes.
+Chaque sous-commande a son propre statut : dans un panier multi-fournisseurs, une partie peut être livrée pendant qu'une autre est remboursée. Le statut de la commande client se déduit de ses sous-commandes.
 
 ---
 
-## 10. Écrans à produire
+## 12. Écrans à produire
 
-### Public / acheteur
-1. Accueil — recherche par véhicule au centre, catégories, réassurance
-2. Sélecteur de véhicule (marque → modèle → année → motorisation), mémorisé dans « Mon garage »
-3. Résultats de recherche avec filtres (catégorie, équipementier, prix, délai, fournisseur)
-4. Fiche pièce — photos, références, compatibilité, offres comparées, délai, bouton d'achat
-5. Panier (groupé par fournisseur, avec délai par groupe)
-6. Tunnel de commande — adresse, livraison, paiement
-7. Confirmation de commande
-8. Espace client — mes commandes, suivi par sous-commande, mon garage, mes adresses
-9. Connexion / inscription par téléphone + code SMS
+**Public / acheteur** — accueil avec recherche par véhicule et sélecteur de destination ; sélecteur véhicule (marque → modèle → année → motorisation) mémorisé dans « Mon garage » ; recherche par référence, VIN ou plaque ; résultats filtrables ; fiche pièce avec offres comparées, stock restant et délai par destination ; panier groupé par fournisseur ; tunnel de commande ; espace client avec suivi par sous-commande.
 
-### Back-office vendeur
-10. Tableau de bord (commandes à traiter en premier)
-11. Mes pièces — création, import CSV, stock, prix
-12. Commandes reçues — confirmer / refuser / saisir le suivi
-13. Mes reversements
+**Back-office vendeur** — tableau de bord des commandes à traiter ; gestion des pièces (création, import CSV, stock, prix) ; confirmation / refus / saisie du suivi ; reversements.
 
-### Back-office admin
-14. Supervision des commandes (tout le flux, alertes sur les commandes bloquées)
-15. Fournisseurs — validation, marges, connecteurs, synchros
-16. Catalogue — modération, fusion de doublons, compatibilités
-17. Paiements et remboursements
-18. Réglages — marge, taux de change, douane, frais de livraison
+**Back-office admin** — supervision de toutes les commandes avec alertes sur les commandes bloquées ; fournisseurs (candidatures, marges, connecteurs, zones, quotas) ; état des synchronisations ; catalogue (modération, doublons, compatibilités) ; paiements et remboursements ; réglages (marges, taux de change, douane, zones).
 
 ---
 
-## 11. Découpage en phases
+## 13. Découpage en phases
 
-### Phase 1 — Socle et catalogue *(le portail existe, sans paiement en ligne)*
-- Refonte du schéma Prisma, base PostgreSQL, authentification téléphone + code SMS
-- Catalogue, catégories, pièces, offres, base véhicules initiale
-- Recherche par référence et par véhicule, fiche pièce, panier
-- Back-office admin minimal + back-office vendeur (`ManualVendorConnector`)
-- Commande **sans paiement en ligne** : la commande part au fournisseur, le paiement se règle hors ligne le temps de valider le flux
+### Phase 1 — Socle et catalogue multi-fournisseurs
+Refonte du schéma Prisma, PostgreSQL, authentification. Modèle fournisseurs / offres / zones. Interface `SupplierConnector` + deux implémentations : **CJdropshipping** (compte déjà actif) et **vendeur manuel** (aucune API tierce). Synchro planifiée + différentielle + journal. Catalogue, recherche par référence, fiche pièce, panier avec vérification à la volée. Back-office admin minimal. **Commande transmise sans paiement en ligne**, le temps de valider le flux de bout en bout.
 
-### Phase 2 — Paiement et exécution *(le portail encaisse)*
-- Agrégateur Mobile Money : paiement, webhooks, remboursements
-- Cycle complet des sous-commandes, relances automatiques, annulation à 48 h
-- Suivi de livraison, notifications SMS/WhatsApp à l'acheteur
-- Reversements fournisseurs
+### Phase 2 — Fournisseurs spécialisés et recherche par véhicule
+Connecteurs **Inter Cars** (Europe) et **Turn 14** (USA), sous réserve des comptes revendeur. Base véhicules et compatibilités (TecDoc ou données fournisseurs). Recherche par véhicule, VIN, plaque. Multi-devises et multi-langues complets.
 
-### Phase 3 — Connecteurs automatiques *(le catalogue grossit tout seul)*
-- `ShopifyConnector` : synchro catalogue + création de commande + webhooks
-- `CjDropshippingConnector` : synchro, commande, suivi
-- Inscription autonome des vendeurs avec validation admin
-- Gestion des prix en temps réel et des taux de change
+### Phase 3 — Paiement et exécution automatisée
+**Lengo Pay** (Afrique) puis carte bancaire (Europe, Amérique). Cycle complet des sous-commandes, relances, annulation automatique à 48 h, remboursements. Notifications client — réutilisation des briques n8n existantes (Telegram, journal, mail). Reversements fournisseurs.
 
-### Phase 4 — Croissance
-- Carte bancaire (diaspora), avis clients, paniers abandonnés
-- Recherche par photo de la pièce ou de la plaque, demande de devis pour pièce introuvable
-- Statistiques, pièces les plus demandées, application mobile
+### Phase 4 — Échelle
+`ShopifyConnector`, `AliExpressConnector`, inscription autonome des vendeurs, avis clients, demande de devis pour pièce introuvable, recherche par photo, statistiques, application mobile.
 
 ---
 
-## 12. Exigences transverses
+## 14. Exigences transverses
 
-- **Mobile d'abord** : l'écrasante majorité des visites se fera sur téléphone, souvent en 3G. Budget : page produit utilisable sous 3 s en 3G, images compressées et servies en WebP.
-- **Téléphone comme identité** : pas d'obligation d'e-mail pour acheter.
-- **WhatsApp** : canal de contact attendu sur ce marché, à prévoir sur la fiche produit et le suivi de commande.
-- **Sécurité** : clés API fournisseurs chiffrées, webhooks signés et idempotents, journal d'audit sur toute action admin, aucun secret dans le dépôt.
-- **Traçabilité** : chaque commande doit pouvoir être reconstituée (qui a payé quoi, à quel prix d'achat, transmise quand, confirmée par qui).
+- **Mobile d'abord**, y compris en 3G : page produit utilisable sous 3 s, images en WebP
+- **Multi-langues et multi-devises** structurels, pas ajoutés après coup
+- **Sécurité** : clés fournisseurs chiffrées, webhooks signés et idempotents, journal d'audit sur toute action admin, aucun secret dans le dépôt
+- **Quotas d'API** : chaque connecteur respecte les limites de son fournisseur et les journalise ; dépasser une limite peut faire suspendre un compte revendeur
+- **Traçabilité** : chaque commande reconstituable — qui a payé quoi, à quel prix d'achat, transmise quand, confirmée par qui
 
 ---
 
-## 13. Questions encore ouvertes
+## 15. Questions ouvertes
 
 | # | Question | Bloque |
 |---|---|---|
-| 1 | Quel agrégateur de paiement (GNF + Orange Money GN + MTN GN) ? | Phase 2 |
-| 2 | Les frais de douane et de transport sont-ils inclus dans le prix affiché ? | Phase 1 (calcul de prix) |
-| 3 | D'où viennent les données de compatibilité véhicule ? | Phase 1 (recherche par véhicule) |
-| 4 | Les colis sont-ils livrés au domicile de l'acheteur, ou retirés dans un point relais / chez le vendeur ? | Phase 1 (tunnel de commande) |
-| 5 | Djoli livre-t-elle toute la Guinée, Conakry seulement, ou au-delà ? | Phase 1 (frais de livraison) |
-| 6 | Quelle entité juridique encaisse (société guinéenne, autre pays) ? | Phase 2 (compte marchand) |
-| 7 | Y a-t-il déjà des fournisseurs partenaires identifiés, ou faut-il démarrer avec un catalogue CJ/AliExpress ? | Priorité des connecteurs |
+| 1 | Par quel marché on lance (Afrique, Europe ou Amérique) ? | Priorité des connecteurs et des comptes |
+| 2 | Licence TecDoc, ou compatibilité approximative des fournisseurs ? | Phase 2 (recherche par véhicule) |
+| 3 | Port et douane inclus dans le prix affiché ? | Phase 1 (calcul de prix) |
+| 4 | Quelle entité juridique encaisse, et dans quel pays ? | Phase 3 (comptes marchand et revendeur) |
+| 5 | Des comptes revendeur sont-ils déjà ouverts quelque part ? | Phase 2 |
+| 6 | Le catalogue auto de CJdropshipping suffit-il pour démarrer, ou faut-il attendre un vrai distributeur spécialisé ? | Phase 1 (contenu du catalogue) |
+| 7 | Devises et commissions de Lengo Pay | Phase 3 |
 
-Les questions 1 et 6 demandent des démarches administratives : plus tôt elles démarrent, mieux c'est, car elles conditionnent la phase 2 et ne dépendent pas du code.
+Les questions 4 et 5 demandent des démarches administratives. Elles ne dépendent pas du code et conditionnent les phases 2 et 3 : plus tôt elles démarrent, mieux c'est.
